@@ -1,0 +1,145 @@
+import {effective,deadline} from '../loyalty/program.js'
+import {lock,lifecycle} from '../loyalty/business.js'
+import {readFileSync,existsSync} from 'node:fs'
+import {sharedStore} from '../auth/limits.js'
+import {serverless,base} from '../config.js'
+import {entry} from '../wallet/apple.js'
+import {rateLimit} from 'express-rate-limit'
+import {touchIcon} from '../wallet/images.js'
+import {palette,esc} from '../../../frontend/public/js/theme.js'
+import qr from 'qrcode'
+import {newId,sign,verify} from '../auth/tokens.js'
+import {seedFor} from '../wallet/images.js'
+import {cookie} from '../config.js'
+import {render} from '../render.js'
+const preview=readFileSync(new URL('../../../frontend/views/preview.html',import.meta.url),'utf8')
+const templates={admin:readFileSync(new URL('../../../frontend/views/admin.html',import.meta.url),'utf8'),login:readFileSync(new URL('../../../frontend/views/login.html',import.meta.url),'utf8')}
+export const view=(res,name,remote=false)=>res.send(remote?templates[name].replace('<body>','<body data-supabase>'):templates[name])
+export async function snapshot(db,token) {
+  const id=verify(token)
+  if(!id)return
+  const row=await db.one(`SELECT c.updated_at,c.stamps,c.card_number,c.completed_count,c.state,s.name,s.id as slug,
+    s.theme,s.design,s.rules,c.valid_until,s.artwork IS NOT NULL AS has_art,s.goal,s.accent_word,s.reward_text,s.revision,s.logo_url IS NOT NULL AS has_logo
+    FROM cards c JOIN shops s ON s.id=c.shop_id WHERE c.id=?`,[id])
+  if(row)return {...effective(row),design:JSON.parse(row.design||'{}'),rules:JSON.parse(row.rules||'{}'),seed:seedFor(id)}
+}
+export function customer(app,db,w,apple) {
+  const badge=existsSync(new URL('../../../frontend/public/apple-wallet.svg',import.meta.url))
+  const landing=readFileSync(new URL('../../../frontend/views/landing.html',import.meta.url),'utf8')
+  const live=readFileSync(new URL('../../../frontend/views/card.html',import.meta.url),'utf8')
+  const pendingClass=slug=>w.enabled&&db.one('SELECT job FROM wallet_jobs WHERE job=?',['shop:'+slug])
+  async function saveGoogle(res,token,c,s){
+    try {
+      const url=await w.save(s,c)
+      if(url)return res.redirect(url)
+    }catch{
+      // Google client errors may contain the credential or the private QR.
+      // Keep the original card usable, including on a first Android visit.
+    }
+    return res.redirect('/c/'+token+'?wallet=unavailable')
+  }
+  function page(html,d,token){
+    const icon='/img/touch/'+d.slug+'/180.png?v='+d.revision
+    const tags=`<link rel="apple-touch-icon" sizes="180x180" href="${icon}">
+      <meta name="apple-mobile-web-app-title" content="${esc(d.name)}">
+      <link rel="manifest" href="/c/${token}/manifest.webmanifest">`
+    return html.replace('</head>',()=>tags+'</head>')
+  }
+  app.get('/img/touch/:slug/:size.png',async(req,res)=>{
+    const {slug,size}=req.params
+    if(!['180','192','512'].includes(size))return res.sendStatus(404)
+    const shop=await db.one('SELECT name,theme,design,logo_url FROM shops WHERE id=?',[slug])
+    if(!shop)return res.sendStatus(404)
+    res.set('Cache-Control','public, max-age=86400').type('png').send(await touchIcon(shop,Number(size)))
+  })
+  app.get('/c/:token/manifest.webmanifest',async(req,res)=>{
+    const {token}=req.params
+    const d=await snapshot(db,token)
+    if(!d)return res.sendStatus(404)
+    const start='/c/'+token
+    res.type('application/manifest+json').json({id:start,name:d.name+' loyalty card',short_name:d.name,
+      start_url:start,scope:'/c/',display:'standalone',theme_color:palette(d)[0],background_color:palette(d)[0],
+      icons:[192,512].map(n=>({src:'/img/touch/'+d.slug+'/'+n+'.png?v='+d.revision,sizes:n+'x'+n,type:'image/png'}))})
+  })
+  app.get('/join/:slug.png',async(req,res)=>{
+    const shop=await db.one('SELECT id FROM shops WHERE id=?',[req.params.slug])
+    if(!shop)return res.sendStatus(404)
+    const link=base+'/s/'+shop.id
+    if(req.query.download==='1')res.attachment(shop.id+'-join.png')
+    res.type('png').send(await qr.toBuffer(link,{width:900,margin:4,errorCorrectionLevel:'M'}))
+  })
+  app.get('/s/:slug',rateLimit({...sharedStore(db,'join'),limit:120,windowMs:60000}),async(req,res)=>{
+    // TODO: NFC tags will point to this URL later. For now the link is opened by typing it or scanning a normal QR.
+    const {slug}=req.params
+    const shop=await db.one('SELECT entry_mode,name,goal,reward_text FROM shops WHERE id=?',[slug])
+    if(!shop)return res.status(404).send('Shop not found')
+    res.vary('User-Agent').vary('Purpose').vary('Sec-Purpose')
+    if(req.method==='HEAD'||/bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|linkedin|imessage|unfurl|embedly|google-inspectiontool|applebot|meta-external/i.test(req.get('user-agent')||'')||
+      /prefetch|preview|prerender/i.test([req.get('purpose'),req.get('sec-purpose'),req.get('x-purpose')].join(' '))){
+      return res.send(render(preview,{...shop,slug}))
+    }
+    const name='card_'+slug
+    let token=req.cookies[name]
+    const fresh=(await snapshot(db,token))?.slug!==slug
+    if(fresh){
+      const id=newId()
+      const issued=await db.tx(async q=>{
+        const s=await q.one('SELECT * FROM shops WHERE id=?'+lock(db),[slug])
+        if(lifecycle(s).blocked)return false
+        const rules=JSON.parse(s.rules||'{}')
+        await q.all('INSERT INTO cards(id,shop_id,updated_at,stamps,valid_until) VALUES (?,?,?,?,?)',
+          [id,slug,Date.now(),rules.welcome||0,rules.welcome?deadline(rules.stampDays):null])
+        return true
+      })
+      if(!issued)return res.status(403).send('New cards are paused. You can still redeem earned rewards using your saved card.')
+      token=sign(id)
+      res.cookie(name,token,{...cookie,sameSite:'lax',maxAge:365*86400000})
+    }
+    const query=req.query.manual==='1'||req.query.web==='1'?req.query:
+      shop.entry_mode==='choice'?{manual:'1'}:shop.entry_mode==='web'?{web:'1'}:{}
+    const flow=entry(req.get('user-agent')||'',query,fresh,apple.enabled)
+    res.vary('User-Agent')
+    if(flow==='landing'&&fresh&&w.enabled&&/Android/i.test(req.get('user-agent')||'')&&!await pendingClass(slug)){
+      const c=await db.one('SELECT * FROM cards WHERE id=?',[verify(token)])
+      const s=await db.one('SELECT * FROM shops WHERE id=?',[slug])
+      return saveGoogle(res,token,c,s)
+    }
+    if(flow==='pass')return res.redirect('/pass/'+token+'.pkpass')
+    if(flow==='web')return res.redirect('/c/'+token)
+    res.send(page(landing,await snapshot(db,token),token).replace('<body ', '<body data-entry="'+flow+'" '))
+  })
+  app.get('/api/landing/:slug',async(req,res)=>{
+    const token=req.cookies['card_'+req.params.slug]
+    const data=await snapshot(db,token)
+    if(data?.slug!==req.params.slug)return res.sendStatus(404)
+    const pending=await pendingClass(data.slug)
+    res.json({...data,token,apple:apple.enabled,badge,wallet:w.enabled&&!pending,pending:!!pending})
+  })
+  app.get('/c/:token',async(req,res)=>{
+    const data=await snapshot(db,req.params.token)
+    if(!data)return res.status(404).send('Card not found')
+    res.send(page(live,data,req.params.token))
+  })
+  app.get('/api/card/:token',async(req,res)=>{
+    const data=await snapshot(db,req.params.token)
+    if(!data)return res.sendStatus(404)
+    const pending=await pendingClass(data.slug)
+    res.json({...data,apple:apple.enabled,badge,poll:serverless,wallet:w.enabled&&!pending,pending:!!pending})
+  })
+  app.get('/c/:token/qr.png',async(req,res)=>{
+    if(!await snapshot(db,req.params.token))return res.sendStatus(404)
+    res.type('png').send(await qr.toBuffer(req.params.token,{width:420,margin:4}))
+  })
+  app.get('/c/:token/save',rateLimit({...sharedStore(db,'wallet-save'),limit:30,windowMs:60000,
+    handler:(req,res)=>res.redirect('/c/'+encodeURIComponent(req.params.token)+'?wallet=unavailable')}),async(req,res)=>{
+    const id=verify(req.params.token)
+    const c=id&&await db.one('SELECT * FROM cards WHERE id=?',[id])
+    if(!c)return res.sendStatus(404)
+    if(req.method==='HEAD'||!w.enabled||await pendingClass(c.shop_id)||
+      /prefetch|preview|prerender/i.test([req.get('purpose'),req.get('sec-purpose')].join(' ')))
+      return res.redirect('/c/'+req.params.token)
+    const s=await db.one('SELECT * FROM shops WHERE id=?',[c.shop_id])
+    return saveGoogle(res,req.params.token,c,s)
+  })
+}
+

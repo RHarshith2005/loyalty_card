@@ -1,0 +1,91 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phirse · Shop studio</title><link rel="icon" href="/phirse.svg"><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/admin.css"><script type="module" src="/js/admin.js"></script>
+<body><header><a class="brand" href="/"><img src="/phirse.svg" alt="">Phirse</a><strong id="portal"></strong><button id="exit" hidden>Sign out</button></header>
+<form id="auth" hidden><h2></h2><p id="auth-help"></p>
+<label id="shop-login">Café link ID<input name="id" autocomplete="username"></label>
+<label id="legacy" hidden>Existing owner key<input name="key" type="password" autocomplete="off"></label>
+<label>Password<input name="password" type="password" autocomplete="current-password" minlength="12" maxlength="72" required></label>
+<label id="otp" hidden>Authenticator or recovery code<input name="code" autocomplete="one-time-code" maxlength="40"></label>
+<button class="primary" id="submit-login">Sign in</button><button id="changeover" type="button" hidden>Use my existing owner key</button></form>
+<div id="studio" hidden><div id="dash"><div class="row intro-row"><div><span class="kicker">Provider overview</span><h2 id="heading">Your businesses</h2></div><button class="primary" id="add">＋ Add business</button></div>
+<div id="metrics"></div><div id="library" hidden></div><nav id="sections" aria-label="Provider dashboard"><button aria-pressed="true">Businesses</button><button>Analytics</button><button>Subscriptions</button><button>Payments</button></nav><div id="report" hidden></div><div id="portfolio"><div id="filters"><input type="search" placeholder="Search…" aria-label="Search businesses"><select aria-label="Filter by status"><option value="">All statuses</option><option>active</option><option>trial</option><option>grace</option><option>paused</option><option>archived</option></select></div>
+<div id="shops"></div></div><small id="sync"></small><details id="audit"><summary>Provider activity</summary><div></div></details></div>
+<div id="workspace" hidden><button id="back-list">← All businesses</button><button id="duplicate" hidden>Duplicate setup</button>
+<h2 id="selected"></h2><div id="tabs"></div><div id="home-panel"></div>
+<div id="steps"></div><section id="design"><form id="editor"><h2 class="wide">Card details</h2>
+<fieldset class="wide" id="starters"><legend>Start with a preset</legend>
+<button type="button" data-template="chai">Tea stall</button><button type="button" data-template="rose">Bakery</button><button type="button" data-template="mint">Juice bar</button><button type="button" data-template="aurora">Coffee bar</button>
+<button type="button" data-template="salon">Salon</button><button type="button" data-template="pizza">Pizzeria</button><button type="button" data-template="auto">Car wash</button><div id="my-templates"></div><small>Sets the theme, reward and stamp goal. You can edit each one.</small></fieldset>
+<label>Business name<input placeholder="e.g. Willow Coffee" name="name" maxlength="40" required></label><label>Permanent link ID<input name="id" pattern="[a-z0-9]+(\x2D[a-z0-9]+)*" maxlength="48" required></label>
+<small class="wide" id="permalink"></small>
+<fieldset class="wide fields" id="company"><legend>Company profile</legend>
+<label>Category<input data-profile="category" list="industries" maxlength="100" placeholder="Café, salon, retail…"></label>
+<datalist id="industries"><option>Café</option><option>Restaurant</option><option>Bakery</option><option>Salon</option><option>Retail</option><option>Car wash</option><option>Fitness</option></datalist>
+<label>Owner’s name<input data-profile="owner" maxlength="100"></label>
+<label>Phone<input type="tel" data-profile="phone" maxlength="100"></label>
+<label>Email<input type="email" data-profile="email" maxlength="180"></label>
+<label>Website<input type="url" placeholder="https://" data-profile="website" maxlength="400"></label>
+<label>Instagram URL<input type="url" placeholder="https://" data-profile="instagram" maxlength="400"></label>
+<label>Google Maps URL<input type="url" placeholder="https://" data-profile="maps" maxlength="400"></label>
+<label>GST number<input data-profile="gst" maxlength="100"></label>
+<label class="wide">Branches · one name per line<textarea data-profile="branches" rows="2" placeholder="Indiranagar&#10;Koramangala"></textarea></label>
+<label class="wide">Private notes<textarea data-profile="notes" rows="2" maxlength="1500"></textarea></label>
+<label class="wide"><input type="checkbox" data-profile="listed"> Show name, address and offer in the <a href="/businesses" target="_blank">public directory ↗</a> with permission</label>
+</fieldset>
+<label class="wide">Italic word in name<input name="accent_word" maxlength="40"></label>
+<fieldset class="wide" id="palette"><legend>Card theme</legend>
+<label><input type="radio" name="theme" value="chai" checked>Chai</label>
+<label><input type="radio" name="theme" value="rose">Rose</label>
+<label><input type="radio" name="theme" value="mint">Mint</label>
+<label><input type="radio" name="theme" value="aurora">Aurora</label></fieldset>
+<fieldset class="wide fields" id="custom"><legend>Card studio</legend>
+<label>Finish<select data-design="surface"><option value="classic">Theme colours</option><option value="gradient">Custom gradient</option><option value="solid">Solid colour</option></select></label>
+<label>Layout<select data-design="layout"><option value="centre">Centred</option><option value="left">Left aligned</option><option value="minimal">Minimal</option></select></label>
+<div class="wide tones"><label>Base<input type="color" data-design="background" value="#163b31"></label><label>Accent<input type="color" data-design="accent" value="#946127"></label><label>Text<input type="color" data-design="ink" value="#fff6e4"></label></div>
+<label>Font<select data-design="type"><option value="serif">Serif</option><option value="sans">Modern sans</option><option value="mono">Monospace</option></select></label>
+<label>Stamp shape<select data-design="shape"><option value="circle">Circle</option><option value="square">Square</option><option value="ticket">Petal</option></select></label>
+<label>Stamp icon<select data-design="icon"><option value="initial">First letter</option><option value="cup">Coffee</option><option value="star">Star</option><option value="heart">Heart</option><option value="flower">Flower</option><option value="check">Tick</option><option value="slice">Slice</option><option value="drop">Diamond</option><option value="scissors">Scissors</option></select></label>
+<label>Front message<input data-design="tagline" maxlength="40" placeholder="Welcome to the club"></label>
+<label class="wide">Background photo · up to 400 KB<input type="file" id="art" accept="image/png,image/jpeg,image/webp"></label>
+<label class="wide"><input type="checkbox" id="remove-art"> Remove background photo</label>
+<label class="wide">Customer terms<textarea rows="2" maxlength="500" data-design="conditions"></textarea></label>
+<div id="tools" class="wide links"><button type="button" id="save-template">Save as template</button><div id="history"></div></div>
+</fieldset>
+<label class="wide">When customers scan the counter tag
+<select name="entry_mode"><option value="auto">Automatic · match the phone</option><option value="choice">Let customers choose · Wallet or web</option><option value="web">Open the web card directly</option></select></label>
+<label class="wide grant"><input id="staff-style" type="checkbox"> Allow staff to change this shop’s card theme</label>
+<label>Stamp goal · 3 to 12<input name="goal" type="number" min="3" max="12" required></label>
+<label>Cooldown in minutes<input name="cooldown_minutes" type="number" min="0" max="10080" required></label>
+<label class="wide">Reward<input name="reward_text" maxlength="40" required></label>
+<fieldset id="program" class="wide fields"><legend>Program rules</legend>
+<label>Minimum spend (₹)<input type="number" min="0" max="1000000" value="0" data-rules="minimum"></label>
+<label>Welcome stamps<input type="number" min="0" max="5" value="0" data-rules="welcome"></label>
+<label>Inactive days to reset<input type="number" min="0" max="3650" value="0" data-rules="stampDays"></label>
+<label>Days to redeem<input type="number" min="0" max="3650" value="0" data-rules="rewardDays"></label>
+<label class="wide"><input type="checkbox" data-rules="repeat" checked> Start another card after redemption</label>
+<small class="wide">Zero disables a limit. Expiry applies to newly earned stamps and rewards. Welcome stamps apply once per new cardholder in this browser.</small></fieldset>
+<label class="wide">Business address (optional)<input name="address" maxlength="180"></label>
+<label>Latitude<input name="lat" type="number" step="any" min="-90" max="90"></label>
+<label>Longitude<input name="lng" type="number" step="any" min="-180" max="180"></label>
+<label class="wide">Staff PIN · 6 digits<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" autocomplete="new-password"></label>
+<label class="wide">Logo · up to 1 MB<input type="file" id="logo" accept="image/jpeg,image/png,image/webp"></label>
+<label class="wide"><input id="remove" type="checkbox"> Remove current logo</label>
+<div id="wizard-plan" class="wide"></div><div id="review" class="wide"></div><div class="wide links" id="actions"><button type="button" id="draft">Save draft</button><button type="button" id="previous">Back</button><button class="primary" id="save">Save shop</button></div></form>
+<aside><div id="preview-label" class="kicker">Live preview</div><div id="mount"></div><small>Tap the card to flip it</small><div class="simulator"><button type="button" id="flip-preview">Show stamps</button><label>Test stamps <input id="simulate" type="range" min="0" max="8" value="3"></label></div><p id="fineprint"></p><a id="visit" target="_blank" rel="noopener">Open customer page ↗</a>
+<div id="counter" hidden>
+<h3>Counter tag</h3>
+<p>Customers scan this to join. Keep the same code when changing the theme or opening option.</p>
+<img id="join-image" alt="Shop enrollment QR">
+<output id="public-url"></output>
+<div class="links"><button id="copy-url">Copy link</button><a id="save-qr" download>Download QR</a></div>
+<details class="staff-setup"><summary>Set up the staff phone</summary>
+<p>Scan this once on the staff phone. Choose <b>Add scanner to Home Screen</b>, then open the new icon and enter the PIN.</p>
+<img id="staff-setup" alt="Staff setup QR, requires a PIN"><output id="staff-url"></output>
+<div class="links"><a id="staff-download" download>Download staff QR</a><a id="staff-link">Open scanner</a><button id="copy-staff">Copy staff link</button></div>
+<small>Keep this setup QR behind the counter. Customers use the join QR above.</small></details>
+<button id="wallet-sync" hidden>Sync Wallet</button><div id="access" hidden><h3>Owner access</h3>
+<button id="issue">Reset &amp; invite owner</button><output id="owner-result" hidden></output><button id="copy-owner" hidden>Copy private invitation</button></div>
+</div></aside></section>
+<div id="customers" hidden></div><div id="billing"></div><div id="cashiers"></div><div id="poster"></div></div>
+<div id="activity"><div class="row"><h2>Recent activity</h2><button id="refresh">Refresh</button></div><div id="log"></div></div></div>
+<p role="status" id="message"></p></body></html>

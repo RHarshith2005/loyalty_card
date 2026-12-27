@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>{{shop}} · Staff scanner</title>
+<link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/staff.css">
+<script defer src="/scanner.js"></script><script type="module" src="/js/staff.js"></script></head>
+<body data-shop="{{slug}}"><div id="network" hidden role="alert">Offline · Scanning paused</div>
+<dialog id="manual-dialog"><form id="manual-form"><label>8-digit customer code<input inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required></label><p id="code-error" role="alert"></p><button class="primary">Confirm purchase</button><button type="button" id="close-code">Cancel</button></form></dialog><section id="scan" hidden><div id="camera"></div><div class="frame"></div>
+<div class="bar"><strong id="name"></strong><button id="tools">Counter tag</button><button id="logout">Sign out</button></div>
+<footer><div class="scan-tools"><button id="manual">Enter code</button><button id="torch" hidden>Torch</button><button id="audio">Sound off</button><button id="undo" hidden>Undo stamp</button></div><p id="status" aria-live="polite">Point the camera at a card</p><button hidden id="retry">Retry camera</button><div id="today"></div><small>Powered by Phirse</small><!--INSTALL--></footer></section>
+<section id="overlay" hidden><div id="seal"><svg viewBox="0 0 100 100"><path d="M23 50L43 70L80 30" pathLength="1" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h2 id="result"></h2><p id="detail"></p><button id="redeem" class="primary">Redeem reward</button><button hidden id="undo-full">Undo stamp</button><button id="cancel">Back to scanner</button></section><dialog id="shop-tools"><button id="close" aria-label="Close">×</button><h2>Scan to join</h2>
+<p id="shop-title"></p><img id="join" alt="Shop join QR"><p>Show this code to new customers.</p>
+<form id="change-theme" hidden><label>Card theme<select id="new-theme"><option value="chai">Chai</option><option value="rose">Rose</option><option value="mint">Mint</option><option value="aurora">Aurora</option></select></label>
+<button class="primary">Update theme</button></form>
+<p id="theme-result" role="status"></p></dialog></body></html>

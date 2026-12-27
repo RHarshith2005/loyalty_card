@@ -22,3 +22,12 @@ data/
 *.sqlite*
 *.y4m
 Noor-Preview.html
+
+*.dump
+*.backup
+*.env.*.local
+
+# Generated deployment assets and private backend state
+/public/
+/backend/data/
+/backend/.env

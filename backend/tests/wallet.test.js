@@ -1,0 +1,73 @@
+import {generateKeyPairSync} from 'node:crypto'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import jwt from 'jsonwebtoken'
+import {openDB} from '../src/database/db.js'
+import {wallet} from '../src/wallet/wallet.js'
+import {googleSettings} from '../src/wallet/google-settings.js'
+import {newId,verify} from '../src/auth/tokens.js'
+test('Wallet JWT, class creation, durable failed PATCH and recovery',async()=>{
+  const db=await openDB('',true)
+  const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048})
+  let failed=true
+  const calls=[]
+  const w=wallet(db,{issuer:'123',origin:'https://example.org',json:JSON.stringify({
+    client_email:'test@example.org',private_key:privateKey.export({type:'pkcs8',format:'pem'})}),
+    wait:async()=>{},request:async o=>{
+      if(o.url.endsWith('/loyaltyObject')){calls.push(o.data);return}
+      calls.push(o.method);if(failed&&o.method==='PATCH')throw Error()
+    }})
+  const id=newId()
+  await db.all("INSERT INTO cards(id,shop_id) VALUES (?,'noor-cafe')",[id])
+  const s=await db.one('SELECT * FROM shops'),c=await db.one('SELECT * FROM cards')
+  const token=(await w.save(s,c)).split('/').pop()
+  assert.ok(token.length<1800)
+  const obj=calls.shift()
+  const claims=jwt.verify(token,publicKey,{algorithms:['RS256'],audience:'google',issuer:'test@example.org'})
+  assert.equal(claims.typ,'savetowallet')
+  assert.deepEqual(claims.payload.loyaltyObjects,[{id:obj.id,classId:'123.noor-cafe'}])
+  assert.equal(verify(obj.barcode.value),id)
+  assert.match(obj.heroImage.sourceUri.uri,/v=1-0-active/)
+  await w.queue(db,'shop:'+s.id)
+  await w.flush()
+  await w.queue(db,'card:'+id)
+  await w.flush()
+  assert.deepEqual(calls,['POST','PATCH','PATCH','PATCH','PATCH'])
+  assert.equal((await db.one('SELECT * FROM wallet_jobs')).attempts,1)
+  failed=false
+  await db.all('UPDATE wallet_jobs SET due=0')
+  await w.flush()
+  assert.equal((await db.all('SELECT * FROM wallet_jobs')).length,0)
+  await db.close()
+})
+test('Wallet configuration can be absent and rejects incomplete or malformed setup',()=>{
+  assert.equal(googleSettings('','','http://localhost'),null)
+  assert.throws(()=>googleSettings('123','','https://example.org'),/both/)
+  assert.throws(()=>googleSettings('123','{}','http://localhost'),/HTTPS/)
+  assert.throws(()=>googleSettings('123','{}','https://example.org'),/service account/)
+})
+test('Repeat saves keep the object ID and refuse a mismatched cafe',async t=>{
+  const db=await openDB('',true)
+  t.after(()=>db.close())
+  const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048})
+  const id=newId()
+  await db.all("INSERT INTO cards(id,shop_id) VALUES (?,'noor-cafe')",[id])
+  const s=await db.one('SELECT * FROM shops'),c=await db.one('SELECT * FROM cards')
+  let classId='123.noor-cafe',calls=0
+  const w=wallet(db,{issuer:'123',origin:'https://example.org',json:JSON.stringify({
+    client_email:'test@example.org',private_key:privateKey.export({type:'pkcs8',format:'pem'})}),
+    request:async o=>{
+      calls++
+      if(o.method==='POST')throw Object.assign(Error(),{response:{status:409}})
+      assert.equal(o.method,'GET')
+      assert.ok(o.url.endsWith('/'+w.object(s,c).id))
+      return {data:{classId}}
+    }})
+  await assert.rejects(w.save({...s,id:'other'},c),/belong/)
+  assert.equal(calls,0)
+  await db.all('UPDATE cards SET stamps=1,updated_at=updated_at+1 WHERE id=?',[id])
+  assert.ok((await w.save(s,c)).startsWith('https://pay.google.com/gp/v/save/'))
+  assert.ok(await db.one('SELECT job FROM wallet_jobs WHERE job=?',['card:'+id]))
+  classId='123.other'
+  await assert.rejects(w.save(s,c),/class/)
+})

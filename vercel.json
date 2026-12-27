@@ -1,5 +1,7 @@
 {
   "$schema":"https://openapi.vercel.sh/vercel.json",
+  "buildCommand":"npm run build",
+  "regions":["bom1"],
   "crons":[{"path":"/api/cron/wallet","schedule":"15 3 * * *"}],
   "headers":[{"source":"/demo.html","headers":[{"key":"X-Content-Type-Options","value":"nosniff"},{"key":"Referrer-Policy","value":"no-referrer"}]}]
 }
