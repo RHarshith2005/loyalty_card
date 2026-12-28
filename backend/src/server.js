@@ -4,6 +4,7 @@ import {alertOperator} from './alert.js'
 import {notice} from './routes/notice.js'
 import {identity} from './auth/identity.js'
 import {supabaseAuth} from './auth/supabase.js'
+import {firebaseAuth} from './auth/firebase.js'
 import {clerkAuth} from './auth/clerk.js'
 import {hq} from './routes/hq.js'
 import {home} from './routes/home.js'
@@ -21,16 +22,17 @@ import {fileURLToPath,pathToFileURL} from 'node:url'
 import {sharedStore} from './auth/limits.js'
 import {equal,digest} from './auth/tokens.js'
 import {session} from './routes/api.js'
-import {base,production,port,secure,serverless,demoOnly,cronKey} from './config.js'
+import {base,production,live,port,secure,serverless,demoOnly,cronKey} from './config.js'
 import {openDB} from './database/db.js'
 import {wallet} from './wallet/wallet.js'
 import {images} from './wallet/images.js'
 import {customer} from './routes/customer.js'
 
-export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseAuth(),clerk=clerkAuth(process.env,fetch,base,production)) {
+export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseAuth(),clerk=clerkAuth(process.env,fetch,base,production),firebase=firebaseAuth(process.env,fetch,live)) {
   const app=express()
-  if(auth&&clerk)throw Error('Select one portal identity provider.')
+  if([auth,clerk,firebase].filter(Boolean).length>1)throw Error('Select one portal identity provider.')
   app.locals.clerk=clerk
+  app.locals.firebase=firebase
   app.locals.supabase=auth
   app.disable('x-powered-by')
   if(!serverless)app.get('/demo.html',(_,res)=>res.sendFile('demo.html',{root:publicDir}))

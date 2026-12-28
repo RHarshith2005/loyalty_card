@@ -17,6 +17,8 @@ const sessionName=role=>'phirse_'+role
 const csrf=token=>digest('csrf:'+token)
 function sessionId(req,token){
   const {supabase:auth,clerk}=req.app.locals
+  const firebase=req.app.locals.firebase
+  if(firebase)return digest(['firebase',firebase.origin,firebase.hq,token].join(':'))
   if(clerk)return digest(['clerk',clerk.issuer,req.principal.uid,req.principal.sid,token].join(':'))
   return digest(auth?'supabase:'+auth.origin+':'+auth.hq+':'+token:token)
 }
@@ -70,7 +72,8 @@ const login=z.object({password,code:z.string().trim().min(6).max(40)})
 const owner=z.object({password,id:z.string().max(48).optional(),invite:z.string().max(100).optional(),key:z.string().max(100).optional()})
 const remote=z.object({email:z.string().trim().max(254).email(),password:z.string().min(1).max(1024)})
 export function identity(app,db){
-  const auth=app.locals.supabase
+  const firebase=app.locals.firebase
+  const auth=firebase||app.locals.supabase
   const clerk=app.locals.clerk
   app.use('/api/auth',(req,res,next)=>{
     const origin=req.get('origin')
@@ -81,8 +84,8 @@ export function identity(app,db){
   app.use('/api/auth',rateLimit({...sharedStore(db,'portal'),limit:8,windowMs:900000,skipSuccessfulRequests:true,message:{error:'Wait 15 minutes and retry.'}}))
   if(auth)app.use('/api/auth',async(req,res,next)=>{
     if(req.method!=='POST')return next()
-    const {email,password}=remote.parse(req.body)
-    try{req.principal=await auth.authenticate(email,password)}
+    const credentials=firebase?[req.get("authorization")]:[remote.parse(req.body).email,req.body.password]
+    try{req.principal=await auth.authenticate(...credentials)}
     catch{return res.status(503).json({error:'Sign-in service unavailable. Please try again.'})}
     if(!req.principal)return fail(res)
     next()
@@ -97,7 +100,7 @@ export function identity(app,db){
     }
     const {HQ_PASSWORD_HASH:hash,HQ_TOTP_HEX:seed,HQ_RECOVERY_HASHES:codes}=process.env
     if((!auth&&!hash)||!seed||!codes)return res.status(503).json({error:'Provider setup required. Run npm run hq locally and load the private settings.'})
-    const {password,code}=(auth?login.pick({code:true}):login).parse(req.body)
+    const {password,code}=(firebase?login.pick({code:true}).strict():auth?login.pick({code:true}):login.strict()).parse(req.body)
     const step=Math.floor(Date.now()/30000)
     let proof=''
     if(auth?req.principal.uid===auth.hq:await bcrypt.compare(password,hash)){
@@ -120,7 +123,7 @@ export function identity(app,db){
   })
   app.post('/api/auth/owner',async(req,res)=>{
     if(!await clerkAccess(req,res,'owner'))return
-    const {id,password,invite,key}=(clerk?owner.pick({id:true,invite:true}).strict():auth?owner.omit({password:true}):owner).parse(req.body)
+    const {id,password,invite,key}=(clerk||firebase?owner.pick({id:true,invite:true}).strict():auth?owner.omit({password:true}):owner).parse(req.body)
     if(!id&&!invite&&!key)return fail(res)
     // The existing external-owner column carries only a provider-scoped digest.
     const subject=clerk?digest('clerk-owner:'+clerk.issuer+':'+req.principal.uid):auth&&digest('owner:'+auth.origin+':'+req.principal.uid)
@@ -132,7 +135,7 @@ export function identity(app,db){
       if(invite||key){
         await q.all('UPDATE shops SET password_hash=?,supabase_owner=?,owner_hash=NULL,invite_hash=NULL,invite_expiry=NULL WHERE id=?',[hash,subject||null,s.id])
         await q.all("DELETE FROM sessions WHERE shop_id=? AND role='owner'",[s.id])
-        await audit(q,clerk?'Clerk owner linked':auth?'Supabase owner linked':'Owner password set',s.id,'owner')
+        await audit(q,firebase?'Google owner linked':clerk?'Clerk owner linked':auth?'Supabase owner linked':'Owner password set',s.id,'owner')
       }else if(auth||clerk?s.supabase_owner!==subject:!s.password_hash||!await bcrypt.compare(password,s.password_hash))return null
       return issue(q,res,'owner',s.id,req.principal?.expires)
     })

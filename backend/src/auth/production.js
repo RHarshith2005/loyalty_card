@@ -1,4 +1,5 @@
 // No config module imports here. Check live settings before any connection or listener.
+import {firebaseAuth} from './firebase.js'
 import {clerkAuth} from './clerk.js'
 import {supabaseAuth} from './supabase.js'
 import {googleSettings} from '../wallet/google-settings.js'
@@ -13,12 +14,12 @@ export function validateProduction(env,origin,database){
   const secrets=[env.QR_SIGNING_SECRET,env.ADMIN_KEY,env.CRON_SECRET]
   if(new Set(secrets).size!==3||secrets.some(v=>!v||v.trim().length<32||new Set(v).size<10||/change.?me|replace.?me|example|placeholder/i.test(v)))
     throw Error('Use three independent randomly generated production secrets')
-  const clerk=clerkAuth(env,fetch,origin,true),supabase=supabaseAuth(env)
+  const clerk=clerkAuth(env,fetch,origin,true),supabase=supabaseAuth(env),firebase=firebaseAuth(env,fetch,true)
   if(!clerk){
-    if(!supabase&&!/^\$2[aby]\$(1[2-9]|2\d|3[01])\$.{53}$/.test(env.HQ_PASSWORD_HASH||''))throw Error('Configure an HQ login')
+    if(!firebase&&!supabase&&!/^\$2[aby]\$(1[2-9]|2\d|3[01])\$.{53}$/.test(env.HQ_PASSWORD_HASH||''))throw Error('Configure an HQ login')
     if(!/^[a-f\d]{40}$/i.test(env.HQ_TOTP_HEX||'')||!/^([a-f\d]{64},){7}[a-f\d]{64}$/i.test(env.HQ_RECOVERY_HASHES||''))throw Error('Configure HQ two-step verification')
   }
-  if(clerk&&supabase)throw Error('Select one portal identity provider')
+  if([clerk,supabase,firebase].filter(Boolean).length>1)throw Error('Select one portal identity provider')
   googleSettings(env.GOOGLE_ISSUER_ID,env.GOOGLE_SERVICE_ACCOUNT_JSON,origin)
   if(env.APPLE_WALLET_ENABLED==='true'&&['TEAM_ID','PASS_TYPE_ID','SIGNER_CERT_PEM','SIGNER_KEY_PEM','WWDR_PEM'].some(name=>!env['APPLE_'+name]?.trim()))throw Error('Configure Apple signing credentials')
 }

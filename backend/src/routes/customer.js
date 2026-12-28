@@ -1,4 +1,5 @@
 import {effective,deadline} from '../loyalty/program.js'
+import {firebasePage} from '../auth/firebase.js'
 import {clerkPage} from '../auth/clerk.js'
 import {lock,lifecycle} from '../loyalty/business.js'
 import {readFileSync,existsSync} from 'node:fs'
@@ -14,8 +15,10 @@ import {seedFor} from '../wallet/images.js'
 import {cookie} from '../config.js'
 import {render} from '../render.js'
 const preview=readFileSync(new URL('../../../frontend/views/preview.html',import.meta.url),'utf8')
-const templates={admin:readFileSync(new URL('../../../frontend/views/admin.html',import.meta.url),'utf8'),login:readFileSync(new URL('../../../frontend/views/login.html',import.meta.url),'utf8')}
-export const view=(res,name,remote=false)=>res.app.locals.clerk&&name==='admin'
+const templates={google:readFileSync(new URL('../../../frontend/views/firebase.html',import.meta.url),'utf8'),admin:readFileSync(new URL('../../../frontend/views/admin.html',import.meta.url),'utf8'),login:readFileSync(new URL('../../../frontend/views/login.html',import.meta.url),'utf8')}
+export const view=(res,name,remote=false)=>res.app.locals.firebase&&name==='login'
+  ?firebasePage(res,templates.google,res.app.locals.firebase)
+  :res.app.locals.clerk&&name==='admin'
   ?clerkPage(res,templates.admin,res.app.locals.clerk)
   :res.send(remote?templates[name].replace('<body>','<body data-supabase>'):templates[name])
 export async function snapshot(db,token) {
