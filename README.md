@@ -2,7 +2,7 @@
 
 Phirse lets one provider run loyalty programs for many businesses. Each café, salon or shop gets its own branded card, reward rules, customer link and staff scanner. A customer scans a QR code, collects stamps and redeems a reward without entering a phone number or installing an app.
 
-**Start here** · [Page map](#page-map) · [Local setup](#local-setup) · [Try a checkout](#try-a-checkout) · [Code map](#code-map)
+**Start here** · [Firebase and security checklist](backend/docs/Security.md) · [Page map](#page-map) · [Local setup](#local-setup) · [Try a checkout](#try-a-checkout) · [Code map](#code-map)
 
 **Just want a preview?** Open [frontend/public/demo.html](frontend/public/demo.html) in a browser from the downloaded folder. Select **Add a stamp** eight times, redeem the reward, then try **Reset**. This practice card runs offline and saves no visits.
 
@@ -12,9 +12,9 @@ All businesses use the same page templates. The `slug` is the business ID in a l
 
 | Page | Path | Who uses it and why |
 | --- | --- | --- |
-| Home | `/` | Visitors see how the program works, review pricing, try the demo or go to café sign-in. |
+| Home | `/` | Visitors see how the program works, review pricing or go to café sign-in. |
 | Business directory | `/businesses` | Visitors see the name, address and offer of each eligible business that opts in. **Join** opens its customer page. |
-| Practice card | `/demo.html` | Anyone can try stamps, redemption and card themes with simulated data. |
+| Practice card | `/demo.html` | Local and preview builds only. Anyone can try stamps, redemption and card themes with simulated data. |
 | Provider HQ | `/hq` | The provider adds businesses, searches by name or status, checks analytics and renewals, and records UPI or cash payments. |
 | Owner studio | `/admin` | An invited owner manages one business, including card design, rewards, staff, counter setup and billing. **Home** shows 7-day and 30-day results and a CSV export. |
 | Staff sign-in | `/staff` or `/staff/:slug/pin` | A cashier enters the café ID at the general entry page or uses a direct staff link, then unlocks the scanner with a PIN. |
@@ -39,7 +39,11 @@ For local passwords, run `npm run hq` **once on a new installation**. It creates
 
 On later runs, use `npm start` or double-click `Open-Phirse-HQ.cmd` on Windows. If PowerShell blocks `npm`, use `npm.cmd`. The links below use the default port **3000**. If your terminal reports a different port, use that port consistently in both tabs. Settings live in [backend/.env.example](backend/.env.example) and can be overridden in `backend/.env`.
 
-## Clerk sign-in
+## Google sign-in with Firebase
+
+This project uses Firebase for Google sign-in at `/hq` and `/admin` when enabled. Supabase hosts PostgreSQL. Customers can join anonymously and cashiers use a PIN. Start with `npm run firebase:setup` and follow the [setup and release checklist](backend/docs/Security.md). The provider needs an approved Google account and a second factor.
+
+## Clerk sign-in (alternative)
 
 Clerk is optional for **Provider HQ** and **Café studio**. Staff still use their PIN, and shoppers can still open a loyalty card without an account. Switching sign-in providers leaves the PostgreSQL connection unchanged.
 
