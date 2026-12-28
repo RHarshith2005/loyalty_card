@@ -18,7 +18,8 @@ export async function session(req,db) {
   let auth
   try { auth=jwt.verify(req.cookies.staff,signing,{algorithms:['HS256'],audience:'staff'}) }
   catch {return null}
-  const shop=await db.one('SELECT * FROM shops WHERE id=?',[auth.shop])
+  const shop=await db.one(`SELECT s.* FROM shops s JOIN sessions a ON a.shop_id=s.id
+    WHERE s.id=? AND a.sid=? AND a.role='staff' AND a.expires>?`,[auth.shop,digest('staff:'+req.cookies.staff),Date.now()])
   if(!shop)return null
   if(auth.cashier){
     const c=await db.one('SELECT * FROM cashiers WHERE shop_id=? AND id=? AND enabled=1',[shop.id,auth.cashier])

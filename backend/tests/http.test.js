@@ -180,7 +180,7 @@ test('staff shortcut is shop-scoped, PIN guarded, reusable for one shift and loc
   const unlock=await login('4321')
   const staff=cookie(unlock)
   assert.equal((await unlock.json()).scanner,manifest.start_url)
-  assert.match(unlock.headers.get('set-cookie'),/Max-Age=43200/)
+  assert.match(unlock.headers.get('set-cookie'),/Max-Age=28800/)
   const reopened=await get(path+'pin',staff)
   assert.equal(new URL(reopened.url).pathname,manifest.start_url)
   assert.match(await reopened.text(),/id="camera"/)

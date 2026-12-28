@@ -523,10 +523,11 @@ function ownerView(s,details){
   $('#log').innerHTML=[...events.map(e=>({t:Number(e.at),text:e.event})),...log.map(e=>({t:Date.parse(e.at),text:[names[e.action],e.undone?'Reversed':'',e.cashier,e.reason].filter(Boolean).join(' · ')}))].sort((a,b)=>b.t-a.t).map(e=>'<div class="event"><strong>'+esc(e.text)+'</strong>'+when(e.t)+'</div>').join('')||'No recent activity.'
   $('#cashiers').innerHTML=`<h2>Cashiers</h2><form id="add-person">${s.profile?.branches?.length?'<label>Branch<select name="branch"><option value="">All branches</option>'+s.profile.branches.map(b=>'<option>'+esc(b)+'</option>').join('')+'</select></label>':''}<label>Name<input required name="name" maxlength="40"></label><label>6-digit PIN<input type="password" inputmode="numeric" name="pin" required pattern="[0-9]{6}" maxlength="6" autocomplete="new-password"></label><button class="primary">Add cashier</button></form>
     ${team.map(p=>`<div class="shop"><strong>${esc(p.name)}<small>${esc(p.branch||'All branches')}${p.stamps==null?'':' · '+p.stamps+' stamps'}</small></strong>${p.enabled?'<button data-disable="'+p.id+'">Disable</button>':'Disabled'}</div>`).join('')}
-    <p>Each cashier enters their own PIN on the same scanner. Disable the shared counter PIN after testing individual access.</p><button id="shared">${s.shared_enabled?'Disable':'Enable'} shared PIN</button>`
+    <p>Each cashier enters their own PIN on the same scanner. Disable the shared counter PIN after testing individual access.</p><button id="revoke-staff">Sign out all staff devices</button> <button id="shared">${s.shared_enabled?'Disable':'Enable'} shared PIN</button>`
   const change=async d=>{try{await api('admin/team',provider?{...d,shop:s.id}:d);await refresh();say('Cashier access updated')}catch(e){say(e.message)}}
   $('#add-person').onsubmit=e=>{e.preventDefault();change({action:'add',...Object.fromEntries(new FormData(e.target))})}
   for(const b of document.querySelectorAll('[data-disable]'))b.onclick=()=>change({action:'disable',id:b.dataset.disable})
+  $('#revoke-staff').onclick=()=>{if(confirm('Sign out all staff devices for this café?'))change({action:'revoke'})}
   $('#shared').onclick=()=>change({action:'shared',enabled:!s.shared_enabled})
   function select(i){
     if(changed&&tab!==i){
