@@ -53,8 +53,8 @@ A first install needs internet access. The project includes the English Google W
 | --- | --- |
 | [Noor Cafe](http://localhost:3000/s/noor-cafe) | Open the landing page. Choose **Open my card** to see the live QR. |
 | [Staff scanner](http://localhost:3000/staff/noor-cafe/scan) | Enter **4321** on a fresh local install and allow the camera. |
-| [Provider](http://localhost:3000/hq) | Use backend/data/provider/private.txt and your authenticator after running npm run hq. |
-| [Shop studio](http://localhost:3000/admin) | Claim the one-time invitation and use your café ID and password for subsequent logins. |
+| [Provider](http://localhost:3000/hq) | Use your approved Google account and authenticator after [Firebase setup](Security.md). |
+| [Shop studio](http://localhost:3000/admin) | Claim the one-time invitation and use your café ID and linked Google account for subsequent logins. |
 | [Image gallery](http://localhost:3000/gallery) | Inspect every stamp count for four themes in development. |
 | [Health](http://localhost:3000/health) | Check the running web service. |
 
@@ -82,7 +82,7 @@ In the shop dashboard, open **Counter tag** and expand **Set up the staff phone*
 | GOOGLE_SERVICE_ACCOUNT_JSON | Complete one-line service account JSON. Keep escaped newlines inside the private key. In backend/.env wrap the JSON in single quotes. In Vercel paste the raw JSON as the secret value. |
 | QR_SIGNING_SECRET | At least 32 random bytes. Keep stable for the lifetime of issued cards. |
 | ADMIN_KEY | Retained legacy configuration. Use provider credentials at /hq. |
-| HQ_PASSWORD_HASH, HQ_TOTP_HEX, HQ_RECOVERY_HASHES | Generated in backend/data/provider/hq.env. Import privately for live use. |
+| HQ_TOTP_HEX, HQ_RECOVERY_HASHES | Generated in backend/data/provider/hq.env. Import privately for live use. |
 | WHATSAPP_NUMBER, ALERT_WEBHOOK_URL | Set the business contact and operator alerts. |
 | STAMP_COOLDOWN_MINUTES | Default 60. Existing shops retain their configured interval. Use zero only in a controlled test shop. |
 | NODE_ENV | Vercel sets this automatically. Live production requires PostgreSQL, HTTPS and separate secrets. It starts without a demo PIN or gallery. |
@@ -133,16 +133,11 @@ For each accepted stamp or redemption, the database transaction advances cards.u
 
 Push service for passes is production-only. Delivery times, lock-screen messages and nearby suggestions are controlled by Apple and customer settings. The visible balance remains authoritative in the database. A stamp shows the count and a completed card changes its status to the reward. Redemption keeps the serial and avoids announcing a new stamp for the zero balance.
 
-## Supabase Auth for HQ and café owners
+## Firebase Google sign-in
 
-Use a dedicated Supabase project with email and password authentication. This setup leaves the loyalty database, signed customer cards and cashier PINs in Phirse. Keep the app tables private if you also host PostgreSQL on Supabase. Never grant the public Data API access to Phirse tables.
+Follow the [Firebase setup checklist](Security.md). Each owner links a verified Google account with a single-use invite. HQ requires an approved Firebase UID and a second factor. Staff PINs and customer cards remain independent.
 
-1. Put the project's HTTPS `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the ignored local `backend/.env`. Leave `SUPABASE_AUTH_ENABLED=false` and `SUPABASE_HQ_USER_ID=` while staging. No service key is needed. Keep your current HQ authenticator and recovery codes. On a brand new installation run `npm run hq` once.
-2. In a private local terminal run `npm run auth:setup`. Check the printed project host. Choose CREATE to register your own email and password or LOGIN for an existing confirmed account. After email confirmation repeat with LOGIN. Type ENABLE only when ready to switch the local app. The command verifies the account with Supabase, fills the provider UUID and enables the local configuration. Restart the app. Set the same four variables privately in Vercel and redeploy when ready. Keep the existing HQ authenticator settings.
-3. For each café, provision a verified owner in Supabase Authentication → Users. The owner needs their own password. In Phirse HQ generate a single-use owner invitation. A new invitation revokes the previous owner association and sessions. Deliver it privately. The owner opens the link and signs in to bind the account. Returning owners use the café ID plus their email and password. Legacy owner keys can be linked once. Existing password-only owners need fresh invitations when migrating.
-4. Verify that an unlinked user cannot enter either dashboard. Test each owner against a second café and verify provider sign-in requires the authenticator. Customers and cashiers do not need Supabase accounts.
-
-The server checks confirmed identities against the project, closes the Supabase exchange session, then issues a Phirse HttpOnly session for at most one hour. No Supabase token is sent to browser code. Signing out invalidates the Phirse session. Removing a user in Supabase alone does not revoke a previously issued Phirse cookie immediately. Reset owner access in HQ to revoke it. The project and provider UUID scope session cookies. Avoid toggling back to old credentials without first revoking outstanding local sessions.
+The server exchanges a recent Firebase ID token for a private session cookie. Sign-out revokes the session in PostgreSQL. Reset an owner’s access in HQ for immediate revocation. Removing the user in Firebase alone may leave an existing session valid until it expires.
 
 ## Google Wallet setup
 
@@ -160,12 +155,12 @@ Guides from Google cover [issuer onboarding](https://developers.google.com/walle
 
 ## Operating the service
 
-Use /hq to create a café. Keep its permanent link ID intact. Existing owner keys can be exchanged for a password once. Owner sessions expire after 12 hours, provider sessions after four hours. Annual or permanent access is never implied by a manual payment. See SELLING.md for subscription and cashier procedures.
+Use /hq to create a café. Keep its permanent link ID intact. Invite owners again if they used a different login method. Owner and provider sessions expire with the verified Firebase ID token, within one hour. Annual or permanent access is never implied by a manual payment. See SELLING.md for subscription and cashier procedures.
 
 ## How purchases work
 
 - A year-long shop cookie reuses the card. A new browser or cleared cookie may create another card. The original signed live link still opens its original card. Treat that link and the QR as private bearer credentials. There are no customer accounts, email addresses, names or phone numbers.
-- Staff sign in with bcrypt-checked PINs for 12 hours. The sixth attempt after five wrong PINs within 15 minutes is blocked per IP and shop. A scan is ignored for three seconds after the same code. The server independently enforces a cooldown through redemption. Only scan after a purchase and move the QR out of view once accepted.
+- Staff sign in with bcrypt-checked PINs for 8 hours. The sixth attempt after five wrong PINs within 15 minutes is blocked per IP and shop. A scan is ignored for three seconds after the same code. The server independently enforces a cooldown through redemption. Only scan after a purchase and move the QR out of view once accepted.
 - SQLite serializes local transactions. PostgreSQL locks the card row. Changes, audit records and Wallet work commit together. Invalid codes create refusal records without storing the submitted text. The dashboard shows the latest 50 events. Daily counts use India time.
 - Standalone Node uses server-sent events with a polling fallback. On Vercel the visible page checks the shared database every four seconds. Animated effects run on the live page. The Wallet pass receives static PNGs. Versioned URLs include a derived rotation seed so the stamped monograms match the web card. Stamps remain in the database if Google is unavailable.
 - The database queue coalesces updates. Standalone Node polls every 1.5 seconds and retries failed PATCH requests three times. On Vercel the dashboard and scanner trigger a separate sync request. Unresolved jobs are retried by subsequent sync requests or scheduled sweeps. A 404 for an object that has not been saved is skipped. The next save signs the latest snapshot. A 409 on class creation triggers an update. Wallet refresh timing depends on Google and the device. Check issuer permissions and the public origin if work stays queued.

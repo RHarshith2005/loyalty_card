@@ -8,7 +8,7 @@ import {digest,newId,sign} from '../src/auth/tokens.js'
 
 async function counter(t){
   const db=await openDB('',true)
-  const server=(await build(db,{enabled:false,queue:async()=>{},flush:async()=>{}},{enabled:false},null,null)).listen(0,'127.0.0.1')
+  const server=(await build(db,{enabled:false,queue:async()=>{},flush:async()=>{}},{enabled:false},null)).listen(0,'127.0.0.1')
   await once(server,'listening')
   t.after(()=>{server.closeAllConnections();server.close();db.close()})
   const call=(path,body,cookie='',headers={})=>fetch('http://127.0.0.1:'+server.address().port+path,{

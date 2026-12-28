@@ -3,9 +3,7 @@ import {expireBalances} from './loyalty/expiry.js'
 import {alertOperator} from './alert.js'
 import {notice} from './routes/notice.js'
 import {identity} from './auth/identity.js'
-import {supabaseAuth} from './auth/supabase.js'
 import {firebaseAuth} from './auth/firebase.js'
-import {clerkAuth} from './auth/clerk.js'
 import {hq} from './routes/hq.js'
 import {home} from './routes/home.js'
 import {passDownload,passService} from './routes/passkit.js'
@@ -45,12 +43,9 @@ function harden(app){
     next()
   })
 }
-export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseAuth(),clerk=clerkAuth(process.env,fetch,base,production),firebase=firebaseAuth(process.env,fetch,live)) {
+export async function build(db,w=wallet(db),apple=appleSettings(),firebase=firebaseAuth(process.env,fetch,live)) {
   const app=express()
-  if([auth,clerk,firebase].filter(Boolean).length>1)throw Error('Select one portal identity provider.')
-  app.locals.clerk=clerk
   app.locals.firebase=firebase
-  app.locals.supabase=auth
   app.disable('x-powered-by')
   if(!production)app.get('/demo.html',(_,res)=>res.sendFile('demo.html',{root:publicDir}))
   harden(app)

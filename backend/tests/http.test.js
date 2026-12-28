@@ -2,7 +2,6 @@ import {visitCard} from './browser.js'
 import {randomBytes,randomUUID} from 'node:crypto'
 import {digest} from '../src/auth/tokens.js'
 import {otp} from '../src/auth/identity.js'
-import bcrypt from 'bcryptjs'
 import {lifecycle} from '../src/loyalty/business.js'
 import http from 'node:http'
 import test from 'node:test'
@@ -14,19 +13,23 @@ import {adminKey,base as publicOrigin} from '../src/config.js'
 import qr from 'qrcode'
 import {wallet} from '../src/wallet/wallet.js'
 
+// HTTP fixtures inject a verified identity. firebase.test.js verifies the signed token exchange.
+const firebase={origin:'https://securetoken.google.com/test-project',project:'test-project',hq:'test-provider',
+  authenticate:async header=>header==='Bearer fixture'?{uid:'test-provider',expires:Date.now()+60000}:null}
+const sid=token=>digest(['firebase',firebase.origin,firebase.hq,token].join(':'))
 async function setup(t){
   const db=await openDB('',true)
-  const app=await build(db,wallet(db,{issuer:'',json:''}),undefined,null)
+  const app=await build(db,wallet(db,{issuer:'',json:''}),undefined,firebase)
   const server=app.listen(0,'127.0.0.1')
   await once(server,'listening')
   t.after(async()=>{server.closeAllConnections();server.close();await db.close()})
   const base='http://127.0.0.1:'+server.address().port
   const admin=randomBytes(32).toString('hex')
-  await db.all("INSERT INTO sessions(sid,role,expires) VALUES(?,'hq',?)",[digest(admin),Date.now()+60000])
+  await db.all("INSERT INTO sessions(sid,role,expires) VALUES(?,'hq',?)",[sid(admin),Date.now()+60000])
   const headers=secret=>secret?{'X-Portal':secret===adminKey?'hq':'owner',cookie:secret===adminKey?'phirse_hq='+admin:secret,'X-CSRF':digest('csrf:'+(secret===adminKey?admin:secret.split('=')[1]))}:{}
   const get=(path,cookie='')=>visitCard(base+path,{headers:{cookie}})
   const post=(path,body,cookie='',key='')=>fetch(base+'/api/'+path,{method:'POST',
-    headers:{'Content-Type':'application/json',cookie,'Idempotency-Key':randomUUID(),...(cookie.startsWith('staff=')?{'X-CSRF':digest('counter-csrf:'+cookie.slice(6))}:{}),...headers(key)},body:JSON.stringify(body)})
+    headers:{'Content-Type':'application/json',cookie,Authorization:'Bearer fixture','Idempotency-Key':randomUUID(),...(cookie.startsWith('staff=')?{'X-CSRF':digest('counter-csrf:'+cookie.slice(6))}:{}),...headers(key)},body:JSON.stringify(body)})
   const login=pin=>post('login',{shop:'noor-cafe',pin})
   return {get,post,db,login,base,hqGet:path=>visitCard(base+path,{headers:headers(adminKey)})}
 }
@@ -126,7 +129,7 @@ test('operator issues isolated shop access, owner controls the permanent tag and
   assert.equal((await post('admin',data,'',adminKey)).status,200)
   const issue=async()=>await (await post('hq/noor-cafe',{action:'invite'},'',adminKey)).json()
   const {link:inviteLink}=await issue()
-  const claim=()=>post('auth/owner',{invite:inviteLink.split('invite=')[1],password:'example password here'})
+  const claim=()=>post('auth/owner',{invite:inviteLink.split('invite=')[1]})
   const key=cookie(await claim())
   assert.equal((await claim()).status,401)
   const list=secret=>get('/api/admin',secret)
@@ -235,12 +238,10 @@ test('billing boundaries use inclusive dates at midnight in India',()=>{
 })
 test('provider OTP, replay prevention, session and CSRF',async t=>{
   const {post,get}=await setup(t)
-  const password=randomUUID()
-  process.env.HQ_PASSWORD_HASH=await bcrypt.hash(password,4)
   process.env.HQ_TOTP_HEX=randomBytes(20).toString('hex')
   process.env.HQ_RECOVERY_HASHES='none'
   const code=otp(process.env.HQ_TOTP_HEX,Math.floor(Date.now()/30000))
-  const signIn=()=>post('auth/hq',{password,code})
+  const signIn=()=>post('auth/hq',{code})
   const r=await signIn()
   assert.equal(r.status,200)
   assert.equal((await signIn()).status,401)
@@ -270,7 +271,7 @@ test('only the owning shop can manage a cashier, disabling one leaves others sig
  const {db,post,login,get}=await setup(t)
  const token=randomUUID()
  const key='phirse_owner='+token
- await db.all("INSERT INTO sessions(sid,role,shop_id,expires) VALUES(?,'owner','noor-cafe',?)",[digest(token),Date.now()+60000])
+ await db.all("INSERT INTO sessions(sid,role,shop_id,expires) VALUES(?,'owner','noor-cafe',?)",[sid(token),Date.now()+60000])
  const team=d=>post('admin/team',d,'',key)
  await db.all("INSERT INTO shops(id,name,reward_text,pin_hash) SELECT 'away','Away',reward_text,pin_hash FROM shops")
  await db.all("INSERT INTO cashiers(shop_id,id,name) VALUES('away',?,'Elsewhere')",['a'.repeat(32)])
@@ -309,21 +310,21 @@ test('checkout code is one-time, undo restores cooldown and expires after one mi
  assert.equal((await post('undo',{undo:next.undo},staff)).status,409)
 })
 
-test('recovery code is single use, legacy owner keys exchange once, expired sessions fail',async t=>{
+test('recovery codes work once, owner keys are rejected and Google sessions expire',async t=>{
   const {db,post,get}=await setup(t)
   const {createHmac}=await import('node:crypto')
-  const password=randomUUID(),code=randomUUID()
+  const code=randomUUID()
   process.env.HQ_TOTP_HEX=randomBytes(20).toString('hex')
-  process.env.HQ_PASSWORD_HASH=await bcrypt.hash(password,4)
   process.env.HQ_RECOVERY_HASHES=createHmac('sha256',Buffer.from(process.env.HQ_TOTP_HEX,'hex')).update(code).digest('hex')
-  const recovery=()=>post('auth/hq',{password,code})
+  const recovery=()=>post('auth/hq',{code})
   assert.equal((await recovery()).status,200)
   assert.equal((await recovery()).status,401)
   const key=randomUUID()
   await db.all('UPDATE shops SET owner_hash=?',[digest('owner:'+key)])
-  const exchange=()=>post('auth/owner',{key,password})
-  const session=cookie(await exchange())
-  assert.equal((await exchange()).status,401)
+  assert.equal((await post('auth/owner',{key})).status,400)
+  const invite=randomBytes(32).toString('base64url')
+  await db.all('UPDATE shops SET invite_hash=?,invite_expiry=?',[digest('invite:'+invite),Date.now()+60000])
+  const session=cookie(await post('auth/owner',{invite}))
   assert.equal((await get('/api/admin',session)).status,200)
   await db.all('UPDATE sessions SET expires=0')
   assert.equal((await get('/api/admin',session)).status,401)
@@ -390,7 +391,7 @@ test('HQ drafts, publishing, privacy, branch assignment, stable QR and revision 
   assert.match(directory,/Oak &amp; Tea/)
   assert.doesNotMatch(directory,/Priya|private@example|HQ only/)
   const owner=randomUUID(),key='phirse_owner='+owner
-  await db.all("INSERT INTO sessions(sid,role,shop_id,expires) VALUES(?,'owner','oak-test',?)",[digest(owner),Date.now()+60000])
+  await db.all("INSERT INTO sessions(sid,role,shop_id,expires) VALUES(?,'owner','oak-test',?)",[sid(owner),Date.now()+60000])
   assert.equal((await get('/api/hq/oak-test/insights',key)).status,401)
   assert.doesNotMatch(await (await get('/api/admin',key)).text(),/Priya|private@example|HQ only/)
   const update={...data,original:data.id,pin:'',revision:1,design:{...design,tagline:'New design'}}

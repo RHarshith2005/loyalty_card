@@ -8,13 +8,9 @@ import {esc} from './theme.js'
 const $=s=>document.querySelector(s)
 const editor=$('#editor'),mount=$('#mount'),fields=editor.elements
 const provider=location.pathname==='/hq',role=provider?'hq':'owner'
-const remote=document.body.hasAttribute('data-supabase')
-const useClerk=!!document.body.dataset.clerk
-let clerkPortal
 let current=null,settings,logo=null,timer,step=0
 const invite=new URLSearchParams(location.hash.slice(1)).get('invite')
 if(invite)history.replaceState({},'',location.pathname)
-const auth=$('#auth')
 $('#portal').textContent=provider?'Provider HQ':'Café studio'
 function say(t){
   $('#message').textContent=t
@@ -23,46 +19,18 @@ function say(t){
 }
 async function api(path,body){
   const headers={'X-Portal':role,'X-CSRF':settings?.csrf||'','Content-Type':'application/json'}
-  if(useClerk)headers.Authorization='Bearer '+await clerkPortal.token()
   const res=await fetch('/api/'+path,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined})
   if(res.status===204)return {}
   const data=await res.json().catch(()=>({}))
   if(!res.ok){
-    if(res.status===401&&!path.startsWith('auth/')){
+    if(res.status===401){
       settings=null
       $('#studio').hidden=$('#exit').hidden=true
-      if(useClerk)clerkPortal.expired()
-      else if(remote)location.replace(location.pathname)
-      else auth.hidden=false
+      location.replace(location.pathname)
     }
     throw Object.assign(Error(data.error||'Request failed. Please try again.'),{status:res.status})
   }
   return data
-}
-function login(useKey=false){
-  auth.hidden=false
-  $('#shop-login').hidden=provider||!!invite||useKey
-  $('#otp').hidden=!provider
-  $('#legacy').hidden=!useKey
-  $('#changeover').hidden=provider||!!invite
-  $('#changeover').textContent=useKey?'Back to sign in':'Use my existing owner key'
-  $('#changeover').onclick=()=>login(!useKey)
-  $('#auth h2').textContent=provider?'Provider sign in':invite||useKey?'Set your password':'Welcome back'
-  $('#auth-help').textContent=invite||useKey?'Choose at least 12 characters. Save your café link ID after signing in.':provider?'Use your password and the code from your authenticator.':'Use the ID at the end of your café link.'
-  $('#submit-login').textContent=invite||useKey?'Create password':'Sign in'
-  auth.elements.password.autocomplete=invite||useKey?'new-password':'current-password'
-  for(const el of auth.querySelectorAll('input'))el.required=!(el.parentElement.hidden)
-  auth.onsubmit=async e=>{
-    e.preventDefault()
-    const d=Object.fromEntries(new FormData(auth))
-    $('#submit-login').disabled=true
-    try{
-      await api('auth/'+role,{password:d.password,...(provider?{code:d.code}:invite?{invite}:useKey?{key:d.key}:{id:d.id.trim()})})
-      auth.reset()
-      await load()
-      if(!provider)openShop(settings.shops[0])
-    }catch(e){say(e.message)}finally{$('#submit-login').disabled=false}
-  }
 }
 function read(){
   const d=Object.fromEntries(new FormData(editor))
@@ -142,7 +110,6 @@ function list(){
 }
 async function load(){
   settings=await api('admin')
-  auth.hidden=true
   $('#exit').hidden=$('#studio').hidden=false
   $('#dash').hidden=!provider
   $('#sync').textContent=[settings.wallet?'Google Wallet active':'Web cards active',settings.apple?'Apple Wallet active':''].join(' ')
@@ -163,7 +130,6 @@ async function load(){
 $('#filters').oninput=list
 $('#exit').onclick=async()=>{
   try{
-    if(useClerk)return await clerkPortal.signOut()
     await api('signout',{})
     location.replace(location.pathname)
   }catch(e){say(e.message)}
@@ -262,7 +228,7 @@ function showInvite(link){
   $('#owner-result').scrollIntoView({block:'center'})
 }
 $('#issue').onclick=async()=>{
-  if(!current||!provider||!confirm('This ends current owner sessions and replaces any existing invite or password. Continue?'))return
+  if(!current||!provider||!confirm('This ends current owner sessions and replaces any existing invite or linked Google account. Continue?'))return
   try{showInvite((await api('hq/'+current.id,{action:'invite'})).link)}catch(e){say(e.message)}
 }
 $('#wallet-sync').onclick=async()=>{
@@ -476,28 +442,11 @@ async function openShop(s,seed,id,active=0){
   scrollTo(0,0)
 }
 async function start(){
-  if(useClerk){
-    try{
-      const {portal}=await import('./clerk.js')
-      clerkPortal=portal({provider,invite,api,load:async()=>{
-        await load()
-        if(!provider)openShop(settings.shops[0])
-      }})
-      await clerkPortal.start()
-    }catch{
-      auth.hidden=false
-      auth.textContent='Sign-in is unavailable. Check your connection and reload this page.'
-    }
-    return
-  }
-  if(remote){
-    if(invite&&!provider)return location.replace('/admin?link=1#invite='+encodeURIComponent(invite))
-    try{await load();if(!provider)openShop(settings.shops[0])}catch(e){say(e.message)}
-    return
-  }
-  login()
-  if(invite)return
-  try{await load();if(!provider)openShop(settings.shops[0])}catch(e){login();if(e.message!=='Sign in to continue.')say(e.message)}
+  if(invite&&!provider)return location.replace('/admin?link=1#invite='+encodeURIComponent(invite))
+  try{
+    await load()
+    if(!provider)openShop(settings.shops[0])
+  }catch(e){say(e.message)}
 }
 start()
 

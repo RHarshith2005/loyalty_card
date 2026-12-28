@@ -1,12 +1,6 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Phirse · Shop studio</title><link rel="icon" href="/phirse.svg"><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/admin.css"><link rel="stylesheet" href="/css/visual-qr.css"><script type="module" src="/js/admin.js"></script>
 <body><header><a class="brand" href="/"><img src="/phirse.svg" alt="">Phirse</a><strong id="portal"></strong><button id="exit" hidden>Sign out</button></header>
-<form id="auth" hidden><h2></h2><p id="auth-help"></p>
-<label id="shop-login">Café link ID<input name="id" autocomplete="username"></label>
-<label id="legacy" hidden>Existing owner key<input name="key" type="password" autocomplete="off"></label>
-<label>Password<input name="password" type="password" autocomplete="current-password" minlength="12" maxlength="72" required></label>
-<label id="otp" hidden>Authenticator or recovery code<input name="code" autocomplete="one-time-code" maxlength="40"></label>
-<button class="primary" id="submit-login">Sign in</button><button id="changeover" type="button" hidden>Use my existing owner key</button></form>
 <div id="studio" hidden><div id="dash"><div class="row intro-row"><div><span class="kicker">Provider overview</span><h2 id="heading">Your businesses</h2></div><button class="primary" id="add">＋ Add business</button></div>
 <div id="metrics"></div><div id="library" hidden></div><nav id="sections" aria-label="Provider dashboard"><button aria-pressed="true">Businesses</button><button>Analytics</button><button>Subscriptions</button><button>Payments</button></nav><div id="report" hidden></div><div id="portfolio"><div id="filters"><input type="search" placeholder="Search…" aria-label="Search businesses"><select aria-label="Filter by status"><option value="">All statuses</option><option>active</option><option>trial</option><option>grace</option><option>paused</option><option>archived</option></select></div>
 <div id="shops"></div></div><small id="sync"></small><details id="audit"><summary>Provider activity</summary><div></div></details></div>

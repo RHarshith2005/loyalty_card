@@ -12,7 +12,8 @@ for(const dir of ['backend/src','frontend/public','frontend/scripts','backend/sc
 }
 const read=p=>fs.readFileSync(p,'utf8')
 const manifest=JSON.parse(read('package.json'))
-assert.ok(read('frontend/views/login.html').includes('src="/js/login.js"'))
+assert.ok(read('frontend/views/firebase.html').includes('src="/js/firebase-login.js"'))
+assert.ok(!read('frontend/views/admin.html').includes('name="password"'))
 const lock=JSON.parse(read('package-lock.json'))
 assert.deepEqual(manifest.dependencies,lock.packages[''].dependencies)
 assert.ok(read('backend/src/server.js').includes('export default deployment'))

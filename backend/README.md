@@ -7,7 +7,7 @@ Start with [server.js](src/server.js). It creates the Express app and connects t
 | Folder | Responsibility |
 | --- | --- |
 | [src/routes](src/routes) | HTTP endpoints, including HQ, business setup, card enrollment, scanning and Wallet downloads |
-| [src/auth](src/auth) | Provider, owner and staff access, sessions, signed tokens, Supabase Auth and request limits |
+| [src/auth](src/auth) | Provider, owner and staff access, sessions, signed tokens, Firebase Google sign-in and request limits |
 | [src/loyalty](src/loyalty) | Plans, billing periods, invitations, deadlines and expired balances |
 | [src/database](src/database) | SQLite and PostgreSQL connections, schema upgrades and Supabase cutover checks |
 | [src/wallet](src/wallet) | Google Wallet, Apple passes, push updates and artwork |

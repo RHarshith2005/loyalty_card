@@ -38,7 +38,7 @@ const server=createServer(async(req,res)=>{
     const data=new URLSearchParams(body),key=data.get('key')
     if(data.get('nonce')!==nonce||!/^AIza[\w-]{35}$/.test(key||''))return reject()
     const settings={FIREBASE_ENABLED:'true',FIREBASE_PROJECT_ID:project,FIREBASE_APP_ID:app,
-      FIREBASE_API_KEY:key,FIREBASE_HQ_UID:'',CLERK_ENABLED:'false',SUPABASE_AUTH_ENABLED:'false',
+      FIREBASE_API_KEY:key,FIREBASE_HQ_UID:'',
       PUBLIC_URL:'http://localhost:'+port}
     firebaseAuth(settings)
     writeFileSync(file,Object.entries(settings).map(([k,v])=>k+'='+v+'\n').join(''),{flag:'wx',mode:0o600})

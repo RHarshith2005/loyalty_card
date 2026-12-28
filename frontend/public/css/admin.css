@@ -1,12 +1,6 @@
 #auth,#studio{width:min(88%,1160px);margin:44px auto 90px}
 #auth{max-width:360px}
 #auth button{margin-top:20px}
-body[data-clerk] #auth:not([hidden]){display:block;max-width:424px;padding:clamp(24px,4vw,40px);margin-top:clamp(45px,10vh,125px);border:1px solid var(--line);background:var(--panel);border-radius:24px;box-shadow:0 18px 50px #5122000b}
-body[data-clerk] #auth h1{font:500 clamp(30px,5vw,39px)/1.15 var(--serif);margin:24px 0 12px}
-#clerk-note{color:var(--muted);font-size:15px;overflow-wrap:anywhere;margin:0 0 12px}
-#clerk-controls button{width:100%;font-weight:600}
-#clerk-controls label{display:block;margin-top:24px}
-body[data-clerk] header #portal{margin-right:auto}
 .row,.shop,.event{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap}
 .row h2{margin:0}
 .row{margin:30px 0 20px}
