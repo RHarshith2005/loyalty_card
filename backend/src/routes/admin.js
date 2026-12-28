@@ -53,7 +53,7 @@ export function admin(app,db,w,apple){
       await w.queue(db,'shop:'+id)
     }
     if(req.operator)await audit(db,'Wallet sync requested',req.body?.id)
-    await app.locals.drain()
+    await app.locals.drain(req.operator?req.body?.id:req.owned)
     res.status(204).end()
   })
   app.post('/api/staff/theme',async(req,res)=>{

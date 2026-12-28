@@ -70,8 +70,8 @@ export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseA
   })
   const appleFlush=pushWorker(db,apple)
   // Short, awaited requests also work when the platform freezes the instance after a response.
-  const drain=async()=>{
-    await Promise.all([w.flush(),appleFlush()])
+  const drain=async shop=>{
+    await Promise.all([w.flush(shop),appleFlush(shop)])
   }
   app.locals.drain=drain
   app.get('/api/cron/wallet',async(req,res)=>{
@@ -86,8 +86,9 @@ export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseA
     res.json({ok:true})
   })
   app.post('/api/staff/sync',limiter({...sharedStore(db,'staff-sync'),limit:40,windowMs:60000}),async(req,res)=>{
-    if(!await session(req,db))return res.sendStatus(401)
-    await drain()
+    const staff=await session(req,db)
+    if(!staff)return res.sendStatus(401)
+    await drain(staff.id)
     res.status(204).end()
   })
   app.get(['/terms','/privacy'],notice)
