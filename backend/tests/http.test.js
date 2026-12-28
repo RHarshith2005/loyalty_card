@@ -460,3 +460,17 @@ test('frontend assets keep their URLs and private project files stay outside the
     assert.equal((await get(path)).status,404,path)
   }
 })
+
+test('studio drafts and templates only persist validated raster images',async t=>{
+  const {post,hqGet}=await setup(t)
+  const save=(payload,kind='draft')=>post('studio',{name:'Fixture',kind,payload},'',adminKey)
+  const fake='data:image/png;base64,'+Buffer.from('<svg/>').toString('base64')
+  assert.equal((await save({logo:fake})).status,400)
+  assert.equal((await save({artwork:fake},'template')).status,400)
+  const sharp=(await import('sharp')).default
+  const png=await sharp({create:{width:10,height:10,channels:3,background:'#abc'}}).png().toBuffer()
+  const art='data:image/png;base64,'+png.toString('base64')
+  assert.equal((await save({logo:art.replace('png','jpeg')})).status,400)
+  const {id}=await (await save({artwork:art})).json()
+  assert.match((await (await hqGet('/api/studio/'+id)).json()).payload.artwork,/^data:image\/webp;base64,/)
+})
