@@ -36,6 +36,7 @@ export function admin(app,db,w,apple){
   studio(app,db,fields)
   team(app,db)
   app.post('/api/admin/sync',async(req,res)=>{
+    z.object({id:slug.optional()}).strict().parse(req.body)
     if(req.body?.id){
       const id=slug.parse(req.body.id)
       if(!req.operator&&id!==req.owned)return res.sendStatus(403)

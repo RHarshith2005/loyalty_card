@@ -109,7 +109,7 @@ export function api(app,db,w,apple){
   app.use(['/api/stamp','/api/redeem','/api/undo','/api/staff/sync'],rateLimit({...sharedStore(db,'sales'),limit:90,windowMs:60000,message:{error:'Too many requests. Please wait.'}}))
   const codes=rateLimit({...sharedStore(db,'code'),limit:20,windowMs:60000,message:{error:'Try again in one minute.'}})
   app.post('/api/checkout-code',codes,async(req,res)=>{
-    const id=verify(req.body?.token)
+    const id=verify(z.object({token:z.string().max(200)}).strict().parse(req.body).token)
     const c=id&&await db.one('SELECT shop_id FROM cards WHERE id=?',[id])
     if(!c)return res.sendStatus(404)
     const code=String(randomInt(10000000,100000000))
@@ -121,7 +121,7 @@ export function api(app,db,w,apple){
   app.post('/api/resolve-code',codes,async(req,res)=>{
     const s=await session(req,db)
     if(!s)return res.sendStatus(401)
-    const code=z.string().regex(/^\d{8}$/).parse(req.body.code)
+    const {code}=z.object({code:z.string().regex(/^\d{8}$/)}).strict().parse(req.body)
     const c=await db.one('DELETE FROM checkout_codes WHERE shop_id=? AND lookup=? AND expires>? RETURNING card_id',[s.id,digest('code:'+s.id+code),Date.now()])
     if(!c)return res.status(409).json({error:'Check the code or request a new one.'})
     res.json({token:sign(c.card_id)})
@@ -129,7 +129,7 @@ export function api(app,db,w,apple){
   app.post('/api/undo',async(req,res)=>{
     const shop=await session(req,db)
     if(!shop)return res.sendStatus(401)
-    const result=await apply(db,w,shop,z.string().regex(/^\d+$/).parse(req.body.undo),'undo',apple,undefined,undefined,digest('staff:'+req.cookies.staff))
+    const result=await apply(db,w,shop,z.object({undo:z.string().regex(/^\d{1,19}$/)}).strict().parse(req.body).undo,'undo',apple,undefined,undefined,digest('staff:'+req.cookies.staff))
     if(result.error)return res.status(409).json(result)
     updates.emit(result.updated)
     res.json({ok:true,stamps:result.stamps,sync:serverless&&(apple.enabled||w.enabled)})

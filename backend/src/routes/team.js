@@ -2,15 +2,15 @@ import bcrypt from 'bcryptjs'
 import z from 'zod'
 import {digest,newId} from '../auth/tokens.js'
 import {audit,lock} from '../loyalty/business.js'
-import {slug} from './staff.js'
+import {slug} from './slug.js'
 import {today} from '../database/db.js'
 export const pinIndex=(id,pin)=>digest('cashier:'+id+':'+pin)
 const name=z.string().trim().min(1).max(40)
 const fields=z.discriminatedUnion('action',[
- z.object({action:z.literal('add'),name,branch:z.string().trim().max(100).optional(),pin:z.string().regex(/^\d{6}$/)}),
- z.object({action:z.literal('disable'),id:z.string().length(32)}),
- z.object({action:z.literal('revoke')}),
- z.object({action:z.literal('shared'),enabled:z.boolean()})
+ z.strictObject({shop:slug.optional(),action:z.literal('add'),name,branch:z.string().trim().max(100).optional(),pin:z.string().regex(/^\d{6}$/)}),
+ z.strictObject({shop:slug.optional(),action:z.literal('disable'),id:z.string().length(32)}),
+ z.strictObject({shop:slug.optional(),action:z.literal('revoke')}),
+ z.strictObject({shop:slug.optional(),action:z.literal('shared'),enabled:z.boolean()})
 ])
 export async function report(db,id,days){
  const start=new Date(Date.parse(today())-(days-1)*86400000).toISOString()

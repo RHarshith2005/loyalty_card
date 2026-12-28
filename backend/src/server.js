@@ -28,6 +28,23 @@ import {wallet} from './wallet/wallet.js'
 import {images} from './wallet/images.js'
 import {customer} from './routes/customer.js'
 
+function harden(app){
+  if(serverless)app.set('trust proxy',1)
+  else if(live)app.set('trust proxy','loopback')
+  app.use(helmet({frameguard:{action:'deny'},referrerPolicy:{policy:'no-referrer'},contentSecurityPolicy:{directives:{
+    objectSrc:["'none'"],baseUri:["'none'"],defaultSrc:["'self'"],scriptSrc:["'self'"],styleSrc:["'self'","'unsafe-inline'",'https://fonts.googleapis.com'],
+    fontSrc:["'self'",'https://fonts.gstatic.com'],imgSrc:["'self'",'data:','blob:'],
+    mediaSrc:["'self'",'blob:'],workerSrc:["'self'",'blob:'],frameAncestors:["'none'"],
+    upgradeInsecureRequests:secure?[]:null
+  }}}))
+  if(live)app.use((req,res,next)=>{
+    if(!req.secure)return res.status(400).send('HTTPS required')
+    let path
+    try{path=decodeURIComponent(req.path)}catch{return res.sendStatus(400)}
+    if(/(?:^|[\\/])(?:demo|qr-studio)(?:\.html)?[. ]*$/i.test(path))return res.sendStatus(404)
+    next()
+  })
+}
 export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseAuth(),clerk=clerkAuth(process.env,fetch,base,production),firebase=firebaseAuth(process.env,fetch,live)) {
   const app=express()
   if([auth,clerk,firebase].filter(Boolean).length>1)throw Error('Select one portal identity provider.')
@@ -35,19 +52,20 @@ export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseA
   app.locals.firebase=firebase
   app.locals.supabase=auth
   app.disable('x-powered-by')
-  if(!serverless)app.get('/demo.html',(_,res)=>res.sendFile('demo.html',{root:publicDir}))
-  if(production)app.set('trust proxy',1)
-  app.use(helmet({referrerPolicy:{policy:'no-referrer'},contentSecurityPolicy:{directives:{
-    defaultSrc:["'self'"],scriptSrc:["'self'"],styleSrc:["'self'","'unsafe-inline'",'https://fonts.googleapis.com'],
-    fontSrc:["'self'",'https://fonts.gstatic.com'],imgSrc:["'self'",'data:','blob:'],
-    mediaSrc:["'self'",'blob:'],workerSrc:["'self'",'blob:'],frameAncestors:["'none'"],
-    upgradeInsecureRequests:secure?[]:null
-  }}}))
+  if(!production)app.get('/demo.html',(_,res)=>res.sendFile('demo.html',{root:publicDir}))
+  harden(app)
   app.use(express.static(publicDir,{index:false}))
   if(!production)app.get('/qr-studio',(_,res)=>res.sendFile('qr-preview.html',{root:viewsDir}))
   app.use(cookieParser())
+  app.param('slug',(req,res,next,value)=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)&&value.length<=48?next():res.sendStatus(404))
+  app.use((req,res,next)=>{
+    const entries=Object.entries(req.query)
+    if(req.originalUrl.length>4096||entries.length>24||entries.some(([k,v])=>!/^[-.\w]{1,64}$/.test(k)||typeof v!=='string'||v.length>1024))return res.sendStatus(400)
+    if(req.get('X-Portal')&&!['hq','owner'].includes(req.get('X-Portal')))return res.sendStatus(400)
+    next()
+  })
   app.use('/api',(req,res,next)=>{
-    if(req.method==='POST'){
+    if(req.method!=='OPTIONS'){
       const site=req.get('Sec-Fetch-Site'),origin=req.get('Origin')
       if((site&&!['same-origin','none'].includes(site))||(origin&&origin!==base))return res.sendStatus(403)
     }
@@ -58,6 +76,7 @@ export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseA
     next()
   })
   app.use('/api',limiter({skip:req=>req.method==='GET'&&req.path.startsWith('/card/'),...sharedStore(db,'api'),limit:180,windowMs:60000,message:{error:'Please wait a minute.'}}))
+  app.use(['/c','/staff','/businesses','/admin','/hq'],limiter({...sharedStore(db,'pages'),limit:150,windowMs:60000}))
   app.use('/api/card',limiter({...sharedStore(db,'balance'),limit:1200,windowMs:60000}))
   app.use((req,res,next)=>{
     if(req.method==='POST'&&/^\/s\/[^/]+\/?$/i.test(req.path)&&req.is('application/x-www-form-urlencoded')){
@@ -68,9 +87,16 @@ export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseA
     res.set('Cache-Control','private, no-store')
     next()
   },express.json({limit:'2mb'}))
+  app.use('/api',(req,res,next)=>{
+    if(req.method==='POST'){
+      if(!req.body||Array.isArray(req.body)||typeof req.body!=='object')return res.sendStatus(400)
+      if(/^\/(logout|signout|staff\/sync|studio\/[^/]+\/remove)\/?$/i.test(req.path)&&Object.keys(req.body).length)return res.sendStatus(400)
+    }
+    next()
+  })
   app.get('/health',async(_,res)=>{
     await db.one('SELECT 1 AS ok')
-    res.json({ok:true,mode:'live',database:db.pg?'postgres':'sqlite'})
+    res.json(live?{ok:true}:{ok:true,mode:'live',database:db.pg?'postgres':'sqlite'})
   })
   const appleFlush=pushWorker(db,apple)
   // Short, awaited requests also work when the platform freezes the instance after a response.
@@ -111,7 +137,7 @@ export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseA
   app.use(async(err,req,res,next)=>{
     if(res.headersSent)return next(err)
     const invalid=err.name==='ZodError'||[400,413].includes(err.status)
-    if(!invalid){console.error('Request failed',err.name);await alertOperator('Application error')}
+    if(!invalid){console.error('Request failed');await alertOperator('Application error')}
     res.status(invalid?400:500).json({error:invalid?'Check the details and try again.':'Could not complete this request.'})
   })
   return app
@@ -119,6 +145,7 @@ export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseA
 // Vercel detects the default Express export. Cold starts share one initialization.
 const deployment=express()
 deployment.disable('x-powered-by')
+harden(deployment)
 // Some Express builds route generated public assets through the function too.
 if(serverless)deployment.use(express.static(fileURLToPath(new URL('../../public/',import.meta.url)),{index:false}))
 let active
@@ -155,6 +182,10 @@ deployment.use(async(req,res,next)=>{
     console.warn('Loyalty service initialization failed',code,category)
     res.status(503).json({error:'The card service is temporarily unavailable.'})
   }
+})
+deployment.use((err,req,res,next)=>{
+  if(res.headersSent)return res.end()
+  res.status(err.status===400?400:500).json({error:'Unable to complete request.'})
 })
 export default deployment
 

@@ -62,3 +62,12 @@ test('opening a QR is read-only and issuance needs a one-time same-site challeng
   assert.equal((await join(base)).status,409)
   assert.equal((await db.one('SELECT count(*) AS n FROM cards')).n,1)
 })
+test('strict browser headers, origin and input checks',async t=>{
+  const {call,cookie,csrf}=await counter(t)
+  const res=await call('/health')
+  assert.equal(res.headers.get('x-frame-options'),'DENY')
+  assert.equal(res.headers.get('access-control-allow-origin'),null)
+  assert.equal((await call('/api/staff?shop=a&shop=b',null,cookie)).status,400)
+  assert.equal((await call('/api/resolve-code',{code:'00000000',extra:true},cookie,csrf)).status,400)
+  assert.equal((await call('/api/staff',null,cookie,{Origin:'https://elsewhere.invalid'})).status,403)
+})

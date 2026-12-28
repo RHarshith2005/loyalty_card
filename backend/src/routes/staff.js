@@ -1,3 +1,4 @@
+import {slug} from './slug.js'
 import {pinIndex} from './team.js'
 import {remember,admit} from '../auth/pin-limit.js'
 import {sharedStore} from '../auth/limits.js'
@@ -33,7 +34,7 @@ function staffPage(res,html,shop){
   res.set('X-Robots-Tag','noindex, nofollow').send(content)
 }
 import {session} from './api.js'
-export const slug=z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(48)
+export {slug} from './slug.js'
 export const pin=z.string().regex(/^\d{4,8}$/)
 export function staff(app,db) {
   app.get('/staff',async(req,res)=>{
