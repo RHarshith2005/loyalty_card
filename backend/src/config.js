@@ -1,5 +1,6 @@
 import {dataDir,dataPath,envFile} from './paths.js'
 import fs from 'node:fs'
+import {validateProduction} from './auth/production.js'
 import {randomBytes} from 'node:crypto'
 
 const env=process.env
@@ -10,9 +11,11 @@ export const production=serverless||env.NODE_ENV==='production'
 export const port=Number(env.PORT||3000)
 export const database=env.DATABASE_URL||env.POSTGRES_URL||undefined
 // A zero-configuration deployment is a static rehearsal. No customer records are written.
-export const demoOnly=serverless&&(!database||env.DEMO_ONLY==='true')
+export const live=production&&!(serverless&&env.VERCEL_ENV==='preview')
+export const demoOnly=serverless&&!live&&(!database||env.DEMO_ONLY==='true')
 const platformHost=env.VERCEL_ENV==='preview'?env.VERCEL_URL:env.VERCEL_PROJECT_PRODUCTION_URL||env.VERCEL_URL
 export const base=(env.PUBLIC_URL||(platformHost?'https://'+platformHost:'http://localhost:'+port)).replace(/\/$/,'')
+if(live)validateProduction(env,base,database)
 export const cooldown=Number(env.STAMP_COOLDOWN_MINUTES||60)
 if(!Number.isInteger(cooldown)||cooldown<0||cooldown>10080)throw Error('Invalid stamp cooldown')
 if(production&&!demoOnly&&(!database||!base.startsWith('https://')||new URL(base).origin!==base))

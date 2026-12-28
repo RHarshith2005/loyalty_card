@@ -76,10 +76,15 @@ async function readImage(src){
 }
 
 async function prepare(file){
-  if(!['image/jpeg','image/png','image/webp','image/svg+xml'].includes(file.type)||file.size>8*1024*1024)throw Error()
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8*1024*1024)throw Error()
+  const bytes=new Uint8Array(await file.slice(0,12).arrayBuffer())
+  const magic=String.fromCharCode(...bytes)
+  if(!(magic.startsWith('\x89PNG\r\n\x1a\n')||magic.startsWith('\xff\xd8\xff')||
+    magic.startsWith('RIFF')&&magic.endsWith('WEBP')))throw Error()
   const url=URL.createObjectURL(file)
   try{
     const image=await readImage(url)
+    if(image.naturalWidth*image.naturalHeight>16000000)throw Error()
     const scale=Math.min(1,1600/Math.max(image.naturalWidth,image.naturalHeight))
     const c=document.createElement('canvas')
     c.width=Math.max(1,Math.round(image.naturalWidth*scale))
@@ -96,7 +101,7 @@ function studioMarkup(shop,assets,sample){
     <label class="qr-shop" hidden>Poster name<input class="qr-link qr-name" maxlength="40" placeholder="Your business"></label>`
   const images=`<div class="qr-picks">${Object.entries(assets).map(([name,url])=>`<button data-art="${name}"><img alt="" src="${url}">${name}</button>`).join('')}
       <button data-art="plain"><span class="qr-classic"></span>Classic</button></div>
-    <label class="qr-drop">＋ Drop a photo or choose a file<input type="file" aria-label="Choose artwork" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>
+    <label class="qr-drop">＋ Drop a photo or choose a file<input type="file" aria-label="Choose artwork" accept="image/png,image/jpeg,image/webp"></label>
     <small>PNG, JPG, SVG or WebP · Up to 8 MB · Processed on this device</small>
     <div class="qr-photo" hidden><button data-art="photo">My photo</button><button class="qr-remove">Remove photo</button></div>
     <details class="qr-adjust"><summary>Crop &amp; colour</summary>${ranges('zoom','x','y','brightness','contrast','saturation','opacity')}</details>`

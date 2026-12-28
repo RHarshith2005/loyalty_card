@@ -4,10 +4,10 @@ import {audit,invite,lock,subscribe,plan} from '../loyalty/business.js'
 import {slug} from './staff.js'
 import {base} from '../config.js'
 const change=z.discriminatedUnion('action',[
- z.object({action:z.literal('payment'),amount:z.number().int().positive().max(10000000),method:z.enum(['UPI','Cash']),note:z.string().trim().max(80),paid_until:z.iso.date(),receipt:z.uuid()}),
- z.object({action:z.literal('plan'),terms:plan}),
- z.object({action:z.literal('status'),manual:z.enum(['paused','archived',null])}),
- z.object({action:z.literal('invite')})
+ z.strictObject({action:z.literal('payment'),amount:z.number().int().positive().max(10000000),method:z.enum(['UPI','Cash']),note:z.string().trim().max(80),paid_until:z.iso.date(),receipt:z.uuid()}),
+ z.strictObject({action:z.literal('plan'),terms:plan}),
+ z.strictObject({action:z.literal('status'),manual:z.enum(['paused','archived',null])}),
+ z.strictObject({action:z.literal('invite')})
 ])
 export function hq(app,db){
   app.post('/api/hq/:id',protect(db,true),async(req,res)=>{

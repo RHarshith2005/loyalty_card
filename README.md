@@ -2,7 +2,7 @@
 
 Phirse lets one provider run loyalty programs for many businesses. Each café, salon or shop gets its own branded card, reward rules, customer link and staff scanner. A customer scans a QR code, collects stamps and redeems a reward without entering a phone number or installing an app.
 
-**Start here** · [Page map](#page-map) · [Local setup](#local-setup) · [Try a checkout](#try-a-checkout) · [Code map](#code-map)
+**Start here** · [Firebase and security checklist](backend/docs/Security.md) · [Page map](#page-map) · [Local setup](#local-setup) · [Try a checkout](#try-a-checkout) · [Code map](#code-map)
 
 **Just want a preview?** Open [frontend/public/demo.html](frontend/public/demo.html) in a browser from the downloaded folder. Select **Add a stamp** eight times, redeem the reward, then try **Reset**. This practice card runs offline and saves no visits.
 
@@ -12,9 +12,9 @@ All businesses use the same page templates. The `slug` is the business ID in a l
 
 | Page | Path | Who uses it and why |
 | --- | --- | --- |
-| Home | `/` | Visitors see how the program works, review pricing, try the demo or go to café sign-in. |
+| Home | `/` | Visitors see how the program works, review pricing or go to café sign-in. |
 | Business directory | `/businesses` | Visitors see the name, address and offer of each eligible business that opts in. **Join** opens its customer page. |
-| Practice card | `/demo.html` | Anyone can try stamps, redemption and card themes with simulated data. |
+| Practice card | `/demo.html` | Local and preview builds only. Anyone can try stamps, redemption and card themes with simulated data. |
 | Provider HQ | `/hq` | The provider adds businesses, searches by name or status, checks analytics and renewals, and records UPI or cash payments. |
 | Owner studio | `/admin` | An invited owner manages one business, including card design, rewards, staff, counter setup and billing. **Home** shows 7-day and 30-day results and a CSV export. |
 | Staff sign-in | `/staff` or `/staff/:slug/pin` | A cashier enters the café ID at the general entry page or uses a direct staff link, then unlocks the scanner with a PIN. |
@@ -31,20 +31,25 @@ Install **Node.js 24.x**. In a terminal, open the project folder containing `pac
 
 ```sh
 npm ci
-npm run hq
+npm run hq  # First installation only
+npm run firebase:setup  # First Firebase setup only
 npm start
 ```
 
-Run `npm run hq` **once on a new installation**. It creates a provider password and single-use recovery codes in `backend/data/provider/private.txt`. Scan `backend/data/provider/authenticator.png` with your authenticator app. Keep the entire folder private. Sign in at [Provider HQ](http://127.0.0.1:3000/hq) with the password and a current authenticator code or one recovery code.
+Run `npm run hq` **once on a new installation** for the authenticator and recovery codes. Scan `backend/data/provider/authenticator.png`, store the codes from `private.txt` securely and keep the entire folder private. Keep an existing authenticator setup intact.
 
 On later runs, use `npm start` or double-click `Open-Phirse-HQ.cmd` on Windows. If PowerShell blocks `npm`, use `npm.cmd`. The links below use the default port **3000**. If your terminal reports a different port, use that port consistently in both tabs. Settings live in [backend/.env.example](backend/.env.example) and can be overridden in `backend/.env`.
+
+## Google sign-in with Firebase
+
+Firebase Google sign-in is the only login for `/hq` and `/admin`. Both portals stay locked if Firebase is missing. Supabase hosts PostgreSQL. Customers can join anonymously and cashiers use a PIN. Start with `npm run firebase:setup` and follow the [setup and release checklist](backend/docs/Security.md). The provider needs an approved Google account and a second factor.
 
 ## Try a checkout
 
 Use two tabs on the same computer with the server running and a fresh local SQLite database. The sample café offers **free bun maska after 8 stamps**.
 
-1. **Customer** · Open [Noor Cafe’s web card](http://127.0.0.1:3000/s/noor-cafe?web=1). A new card shows **0 / 8**.
-2. **Cashier** · In another tab, open the [Noor Cafe scanner](http://127.0.0.1:3000/staff/noor-cafe/scan). Enter `4321` and select the arrow. This PIN works only for the seeded local sample.
+1. **Customer** · Open [Noor Cafe’s web card](http://localhost:3000/s/noor-cafe?web=1). A new card shows **0 / 8**.
+2. **Cashier** · In another tab, open the [Noor Cafe scanner](http://localhost:3000/staff/noor-cafe/scan). Enter `4321` and select the arrow. This PIN works only for the seeded local sample.
 3. **Customer** · Choose **Get checkout code**. The eight digits are single-use and expire in 90 seconds.
 4. **Cashier** · Select **Enter code**, type the digits and choose **Confirm purchase**. The scanner should say **1 of 8**. The customer card updates to **1 / 8**.
 
@@ -75,7 +80,7 @@ Open **HQ → Manage → Counter setup** or **Owner studio → Counter setup**.
 4. Choose **Card** or **Stamp** and an export size from 512 to 4096 pixels. Phirse reads the PNG design at full resolution, 640 pixels and 240 pixels before unlocking download and A6 or A4 printing. Test a printed copy with two phones before a large print run. Use a public HTTPS URL for customers.
 5. **Save on this device** stores one design per business in this browser. Uploaded images stay local. For privacy, custom destinations are not saved. The original join code remains available below the studio.
 
-For a practice run, visit [the Noor Cafe studio](http://127.0.0.1:3000/qr-studio) on your development server's port. To make a standalone editor, run `node frontend/scripts/qr-offline.js` from the project root and open `Phirse-Visual-Studio.html`. The offline sample uses example.com. Choose **Custom link** and enter the actual destination before sharing a code.
+For a practice run, visit [the Noor Cafe studio](http://localhost:3000/qr-studio) on your development server's port. To make a standalone editor, run `node frontend/scripts/qr-offline.js` from the project root and open `Phirse-Visual-Studio.html`. The offline sample uses example.com. Choose **Custom link** and enter the actual destination before sharing a code.
 
 ## Code map
 

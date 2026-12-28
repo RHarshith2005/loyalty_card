@@ -28,8 +28,8 @@ async function start(){
     if(w.enabled||apple.enabled)setInterval(()=>app.locals.drain().catch(()=>console.warn('Wallet refresh deferred')),3000).unref()
     console.log('Keep this window open while you use Phirse. Press Ctrl+C to stop.')
   }
-  console.log('Provider HQ',url+'/hq')
-  if(!process.argv.includes('--check'))execFile('explorer.exe',[url+'/hq'],()=>{})
+  console.log('Provider HQ',base+'/hq')
+  if(!process.argv.includes('--check'))execFile('explorer.exe',[base+'/hq'],()=>{})
 }
 start().catch(e=>{
   console.error(e.code==='EADDRINUSE'?'Another service is using the Phirse port.':'Could not start Phirse. Check the local settings and dependencies.')

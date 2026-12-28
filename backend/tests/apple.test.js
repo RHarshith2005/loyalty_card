@@ -1,3 +1,4 @@
+import {visitCard} from './browser.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
@@ -13,7 +14,7 @@ async function setup(t,settings) {
   const server=app.listen(0,'127.0.0.1')
   await once(server,'listening')
   t.after(async()=>{server.closeAllConnections();server.close();await db.close()})
-  const request=(path,options={})=>fetch('http://127.0.0.1:'+server.address().port+path,{redirect:'manual',...options})
+  const request=(path,options={})=>visitCard('http://127.0.0.1:'+server.address().port+path,{redirect:'manual',...options})
   return {db,request,w}
 }
 test('iOS entry respects cookies, feature flag, web, manual, bots and Android',async t=>{
@@ -148,7 +149,9 @@ test('committed stamp survives APNs failure, retries, redeem and invalid device 
   assert.equal((await action('stamp')).ready,true)
   const delta=await (await request(devicePath+'?passesUpdatedSince='+before.lastUpdated)).json()
   assert.deepEqual(delta.serialNumbers,[card.id])
-  await flush()
+  await flush('other-shop')
+  assert.equal((await db.all('SELECT * FROM apple_jobs WHERE attempts=0')).length,1)
+  await flush(shop.id)
   assert.equal((await db.one('SELECT stamps FROM cards')).stamps,8)
   assert.equal((await db.one('SELECT attempts FROM apple_jobs')).attempts,1)
   await db.all('UPDATE apple_jobs SET due=0')

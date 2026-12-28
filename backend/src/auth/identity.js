@@ -1,5 +1,5 @@
 import {createHmac,randomBytes} from 'node:crypto'
-import bcrypt from 'bcryptjs'
+import {slug} from '../routes/slug.js'
 import {rateLimit} from 'express-rate-limit'
 import z from 'zod'
 import {cookie,base,production} from '../config.js'
@@ -15,22 +15,23 @@ export function otp(secret,step){
 }
 const sessionName=role=>'phirse_'+role
 const csrf=token=>digest('csrf:'+token)
-function sessionId(auth,token){
-  return digest(auth?'supabase:'+auth.origin+':'+auth.hq+':'+token:token)
+function sessionId(req,token){
+  const {origin,hq}=req.app.locals.firebase
+  return digest(['firebase',origin,hq,token].join(':'))
 }
 async function issue(q,res,role,id,expires){
   const token=randomBytes(32).toString('base64url')
-  const maxAge=expires?expires-Date.now():(role==='hq'?4:12)*3600000
-  if(maxAge<=0)throw Error('Session expired')
+  const maxAge=expires-Date.now()
+  if(!Number.isFinite(maxAge)||maxAge<=0)throw Error('Session expired')
   await q.all('DELETE FROM sessions WHERE expires<=?',[Date.now()])
-  await q.all('INSERT INTO sessions(sid,role,shop_id,expires) VALUES(?,?,?,?)',[sessionId(res.app.locals.supabase,token),role,id,Date.now()+maxAge])
+  await q.all('INSERT INTO sessions(sid,role,shop_id,expires) VALUES(?,?,?,?)',[sessionId(res.req,token),role,id,Date.now()+maxAge])
   res.cookie(sessionName(role),token,{...cookie,maxAge})
   return {role,id,csrf:csrf(token)}
 }
 export async function portalSession(db,req,role){
   const token=req.cookies[sessionName(role)]
-  return token&&db.one('SELECT * FROM sessions WHERE sid=? AND role=? AND expires>?',
-    [sessionId(req.app.locals.supabase,token),role,Date.now()])
+  return req.app.locals.firebase&&token&&db.one('SELECT * FROM sessions WHERE sid=? AND role=? AND expires>?',
+    [sessionId(req,token),role,Date.now()])
 }
 export function protect(db,hqOnly=false){
   return async(req,res,next)=>{
@@ -46,34 +47,44 @@ export function protect(db,hqOnly=false){
     next()
   }
 }
-const password=z.string().min(12).max(72).refine(v=>Buffer.byteLength(v)<=72)
-const login=z.object({password,code:z.string().trim().min(6).max(40)})
-const owner=z.object({password,id:z.string().max(48).optional(),invite:z.string().max(100).optional(),key:z.string().max(100).optional()})
-const remote=z.object({email:z.string().trim().max(254).email(),password:z.string().min(1).max(1024)})
+const login=z.strictObject({code:z.string().trim().min(6).max(40)})
+const owner=z.union([
+  z.strictObject({id:slug}),
+  z.strictObject({invite:z.string().regex(/^[-_a-zA-Z0-9]{32,100}$/)})
+])
 export function identity(app,db){
-  const auth=app.locals.supabase
+  const firebase=app.locals.firebase
   app.use('/api/auth',(req,res,next)=>{
+    if(!firebase)return res.status(503).json({error:'Google sign-in is unavailable.'})
     const origin=req.get('origin')
     if(req.get('sec-fetch-site')==='cross-site'||production&&origin&&origin!==base)return res.status(403).json({error:'Open this site directly.'})
     next()
   })
-  const fail=res=>res.status(401).json({error:'Check your details or request a new invite.'})
+  const googleFailure=res=>res.status(401).json({error:'Google sign-in could not be verified. Sign in again.',restart:true})
   app.use('/api/auth',rateLimit({...sharedStore(db,'portal'),limit:8,windowMs:900000,skipSuccessfulRequests:true,message:{error:'Wait 15 minutes and retry.'}}))
-  if(auth)app.use('/api/auth',async(req,res,next)=>{
+  app.use('/api/auth',async(req,res,next)=>{
     if(req.method!=='POST')return next()
-    const {email,password}=remote.parse(req.body)
-    try{req.principal=await auth.authenticate(email,password)}
+    try{req.principal=await firebase.authenticate(req.get('authorization'))}
     catch{return res.status(503).json({error:'Sign-in service unavailable. Please try again.'})}
-    if(!req.principal)return fail(res)
+    if(!req.principal)return googleFailure(res)
     next()
   })
   app.post('/api/auth/hq',async(req,res)=>{
-    const {HQ_PASSWORD_HASH:hash,HQ_TOTP_HEX:seed,HQ_RECOVERY_HASHES:codes}=process.env
-    if((!auth&&!hash)||!seed||!codes)return res.status(503).json({error:'Provider setup required. Run npm run hq locally and load the private settings.'})
-    const {password,code}=(auth?login.pick({code:true}):login).parse(req.body)
+    if(!firebase.hq&&!production){
+      // A locally verified identity can display its own UID. Only the operator can approve it in configuration.
+      return res.status(403).json({uid:req.principal.uid})
+    }
+    const {HQ_TOTP_HEX:seed,HQ_RECOVERY_HASHES:codes}=process.env
+    if(!seed||!codes)return res.status(503).json({error:'Provider setup required. Run npm run hq locally and load the private settings.'})
+    if(!firebase.hq||req.principal.uid!==firebase.hq){
+      await audit(db,'Provider login refused')
+      return res.status(401).json({error:'Choose the Google account you registered for Provider HQ.',restart:true})
+    }
+    const parsed=login.safeParse(req.body)
+    const code=parsed.success?parsed.data.code:''
     const step=Math.floor(Date.now()/30000)
     let proof=''
-    if(auth?req.principal.uid===auth.hq:await bcrypt.compare(password,hash)){
+    if(code){
       const hit=[step-1,step,step+1].find(n=>equal(otp(seed,n),code))
       if(hit)proof=digest('step:'+seed+hit)
       else {
@@ -84,30 +95,31 @@ export function identity(app,db){
     const result=await db.tx(async q=>{
       if(!proof||!await q.one('INSERT INTO used_codes(proof,at) VALUES(?,?) ON CONFLICT DO NOTHING RETURNING proof',[proof,Date.now()])){
         await audit(q,'Provider login refused')
-        return null
+        return {error:proof?'This code has already been used. Enter a fresh Phirse code or a different recovery code.':
+          'Enter the current six-digit Phirse code from your authenticator or an unused recovery code.'}
       }
       await audit(q,'Provider signed in')
-      return issue(q,res,'hq',null,req.principal?.expires)
+      return issue(q,res,'hq',null,req.principal.expires)
     })
-    result?res.json(result):fail(res)
+    res.status(result.error?401:200).json(result)
   })
   app.post('/api/auth/owner',async(req,res)=>{
-    const {id,password,invite,key}=(auth?owner.omit({password:true}):owner).parse(req.body)
-    if(!id&&!invite&&!key)return fail(res)
-    const subject=auth&&digest('owner:'+auth.origin+':'+req.principal.uid)
-    const hash=!auth&&(invite||key)?await bcrypt.hash(password,12):null
+    const {id,invite}=owner.parse(req.body)
+    // Retain the existing column and digest format for linked Firebase accounts.
+    const subject=digest('owner:'+firebase.origin+':'+req.principal.uid)
     const result=await db.tx(async q=>{
-      const s=await q.one('SELECT * FROM shops WHERE '+(invite?'invite_hash=?':key?'owner_hash=?':'id=?')+lock(db),
-        [invite?digest('invite:'+invite):key?digest('owner:'+key):id])
+      const s=await q.one('SELECT * FROM shops WHERE '+(invite?'invite_hash=?':'id=?')+lock(db),
+        [invite?digest('invite:'+invite):id])
       if(!s||invite&&Number(s.invite_expiry)<=Date.now())return null
-      if(invite||key){
-        await q.all('UPDATE shops SET password_hash=?,supabase_owner=?,owner_hash=NULL,invite_hash=NULL,invite_expiry=NULL WHERE id=?',[hash,subject||null,s.id])
+      if(invite){
+        await q.all('UPDATE shops SET password_hash=NULL,supabase_owner=?,owner_hash=NULL,invite_hash=NULL,invite_expiry=NULL WHERE id=?',[subject,s.id])
         await q.all("DELETE FROM sessions WHERE shop_id=? AND role='owner'",[s.id])
-        await audit(q,auth?'Supabase owner linked':'Owner password set',s.id,'owner')
-      }else if(auth?s.supabase_owner!==subject:!s.password_hash||!await bcrypt.compare(password,s.password_hash))return null
-      return issue(q,res,'owner',s.id,req.principal?.expires)
+        await audit(q,'Google owner linked',s.id,'owner')
+      }else if(s.supabase_owner!==subject)return null
+      return issue(q,res,'owner',s.id,req.principal.expires)
     })
-    result?res.json(result):fail(res)
+    if(!result)return res.status(401).json({error:'Check your café ID and Google account or request a new owner invite.'})
+    res.json(result)
   })
   app.post('/api/signout',protect(db),async(req,res)=>{
     await db.all('DELETE FROM sessions WHERE sid=?',[req.sid])

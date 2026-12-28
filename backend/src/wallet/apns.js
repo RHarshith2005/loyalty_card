@@ -87,12 +87,13 @@ export function pushWorker(db,settings,send=apns(settings)){
       console.warn('Apple Wallet update deferred')
     }
   }
-  return async function flush(){
+  return async function flush(shop){
     if(!settings.enabled||running)return
     running=true
     try {
+      const scope=shop?' AND j.serial IN (SELECT id FROM cards WHERE shop_id=?)':''
       const jobs=await db.all(`SELECT j.*,d.push_token FROM apple_jobs j JOIN apple_devices d
-        ON d.device_id=j.device_id WHERE j.due<=? AND j.pass_type_id=? ORDER BY j.due LIMIT 8`,[Date.now(),settings.type])
+        ON d.device_id=j.device_id WHERE j.due<=? AND j.pass_type_id=?${scope} ORDER BY j.due LIMIT 8`,[Date.now(),settings.type,...(shop?[shop]:[])])
       await Promise.all(jobs.map(deliver))
     }finally{running=false}
   }

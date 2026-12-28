@@ -2,14 +2,15 @@ import bcrypt from 'bcryptjs'
 import z from 'zod'
 import {digest,newId} from '../auth/tokens.js'
 import {audit,lock} from '../loyalty/business.js'
-import {slug} from './staff.js'
+import {slug} from './slug.js'
 import {today} from '../database/db.js'
 export const pinIndex=(id,pin)=>digest('cashier:'+id+':'+pin)
 const name=z.string().trim().min(1).max(40)
 const fields=z.discriminatedUnion('action',[
- z.object({action:z.literal('add'),name,branch:z.string().trim().max(100).optional(),pin:z.string().regex(/^\d{6}$/)}),
- z.object({action:z.literal('disable'),id:z.string().length(32)}),
- z.object({action:z.literal('shared'),enabled:z.boolean()})
+ z.strictObject({shop:slug.optional(),action:z.literal('add'),name,branch:z.string().trim().max(100).optional(),pin:z.string().regex(/^\d{6}$/)}),
+ z.strictObject({shop:slug.optional(),action:z.literal('disable'),id:z.string().length(32)}),
+ z.strictObject({shop:slug.optional(),action:z.literal('revoke')}),
+ z.strictObject({shop:slug.optional(),action:z.literal('shared'),enabled:z.boolean()})
 ])
 export async function report(db,id,days){
  const start=new Date(Date.parse(today())-(days-1)*86400000).toISOString()
@@ -29,17 +30,20 @@ export function team(app,db){
    const result=await db.tx(async q=>{
      const shop=await q.one('SELECT * FROM shops WHERE id=?'+lock(db),[id])
      if(!shop)return 'Unknown business.'
-     if(d.action==='add'){
+     if(d.action==='revoke'){
+       await q.all("DELETE FROM sessions WHERE role='staff' AND shop_id=?",[id])
+       await audit(q,'Signed out all staff',id,actor)
+     }else if(d.action==='add'){
        if(d.branch&&!(JSON.parse(shop.profile||'{}').branches||[]).includes(d.branch))return 'Unknown branch.'
        if(await bcrypt.compare(d.pin,shop.pin_hash))return 'Choose a different PIN.'
        const row=await q.one('INSERT INTO cashiers(id,shop_id,name,pin_hash,pin_index,branch) VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING id',
          [newId(),id,d.name,hash,pinIndex(id,d.pin),d.branch||null])
        if(!row)return 'Choose a different PIN.'
-       await audit(q,'Cashier added · '+d.name,id,actor)
+       await audit(q,'Cashier added',id,actor)
      }else if(d.action==='disable'){
        const row=await q.one('UPDATE cashiers SET enabled=0 WHERE id=? AND shop_id=? AND enabled=1 RETURNING name',[d.id,id])
        if(!row)return 'Cashier unavailable.'
-       await audit(q,'Cashier disabled · '+row.name,id,actor)
+       await audit(q,'Cashier disabled',id,actor)
      }else{
        await q.all('UPDATE shops SET shared_enabled=?,shared_revision=shared_revision+1 WHERE id=?',[Number(d.enabled),id])
        await audit(q,d.enabled?'Counter PIN enabled':'Counter PIN disabled',id,actor)

@@ -3,7 +3,7 @@ import {expireBalances} from './loyalty/expiry.js'
 import {alertOperator} from './alert.js'
 import {notice} from './routes/notice.js'
 import {identity} from './auth/identity.js'
-import {supabaseAuth} from './auth/supabase.js'
+import {firebaseAuth} from './auth/firebase.js'
 import {hq} from './routes/hq.js'
 import {home} from './routes/home.js'
 import {passDownload,passService} from './routes/passkit.js'
@@ -18,44 +18,85 @@ import cookieParser from 'cookie-parser'
 import {rateLimit as limiter} from 'express-rate-limit'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {sharedStore} from './auth/limits.js'
-import {equal} from './auth/tokens.js'
+import {equal,digest} from './auth/tokens.js'
 import {session} from './routes/api.js'
-import {production,port,secure,serverless,demoOnly,cronKey} from './config.js'
+import {base,production,live,port,secure,serverless,demoOnly,cronKey} from './config.js'
 import {openDB} from './database/db.js'
 import {wallet} from './wallet/wallet.js'
 import {images} from './wallet/images.js'
 import {customer} from './routes/customer.js'
 
-export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseAuth()) {
-  const app=express()
-  app.locals.supabase=auth
-  app.disable('x-powered-by')
-  if(!serverless)app.get('/demo.html',(_,res)=>res.sendFile('demo.html',{root:publicDir}))
-  if(production)app.set('trust proxy',1)
-  app.use(helmet({referrerPolicy:{policy:'no-referrer'},contentSecurityPolicy:{directives:{
-    defaultSrc:["'self'"],scriptSrc:["'self'"],styleSrc:["'self'","'unsafe-inline'",'https://fonts.googleapis.com'],
+function harden(app){
+  if(serverless)app.set('trust proxy',1)
+  else if(live)app.set('trust proxy','loopback')
+  app.use(helmet({frameguard:{action:'deny'},referrerPolicy:{policy:'no-referrer'},contentSecurityPolicy:{directives:{
+    objectSrc:["'none'"],baseUri:["'none'"],defaultSrc:["'self'"],scriptSrc:["'self'"],styleSrc:["'self'","'unsafe-inline'",'https://fonts.googleapis.com'],
     fontSrc:["'self'",'https://fonts.gstatic.com'],imgSrc:["'self'",'data:','blob:'],
     mediaSrc:["'self'",'blob:'],workerSrc:["'self'",'blob:'],frameAncestors:["'none'"],
     upgradeInsecureRequests:secure?[]:null
   }}}))
+  if(live)app.use((req,res,next)=>{
+    if(!req.secure)return res.status(400).send('HTTPS required')
+    let path
+    try{path=decodeURIComponent(req.path)}catch{return res.sendStatus(400)}
+    if(/(?:^|[\\/])(?:demo|qr-studio)(?:\.html)?[. ]*$/i.test(path))return res.sendStatus(404)
+    next()
+  })
+}
+export async function build(db,w=wallet(db),apple=appleSettings(),firebase=firebaseAuth(process.env,fetch,live)) {
+  const app=express()
+  app.locals.firebase=firebase
+  app.disable('x-powered-by')
+  if(!production)app.get('/demo.html',(_,res)=>res.sendFile('demo.html',{root:publicDir}))
+  harden(app)
   app.use(express.static(publicDir,{index:false}))
   if(!production)app.get('/qr-studio',(_,res)=>res.sendFile('qr-preview.html',{root:viewsDir}))
   app.use(cookieParser())
+  app.param('slug',(req,res,next,value)=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)&&value.length<=48?next():res.sendStatus(404))
+  app.use((req,res,next)=>{
+    const entries=Object.entries(req.query)
+    if(req.originalUrl.length>4096||entries.length>24||entries.some(([k,v])=>!/^[-.\w]{1,64}$/.test(k)||typeof v!=='string'||v.length>1024))return res.sendStatus(400)
+    if(req.get('X-Portal')&&!['hq','owner'].includes(req.get('X-Portal')))return res.sendStatus(400)
+    next()
+  })
+  app.use('/api',(req,res,next)=>{
+    if(req.method!=='OPTIONS'){
+      const site=req.get('Sec-Fetch-Site'),origin=req.get('Origin')
+      if((site&&!['same-origin','none'].includes(site))||(origin&&origin!==base))return res.sendStatus(403)
+    }
+    next()
+  })
+  app.use(['/api/staff','/api/logout','/api/stamp','/api/redeem','/api/undo','/api/resolve-code'],(req,res,next)=>{
+    if(req.method==='POST'&&req.cookies.staff&&!equal(req.get('X-CSRF')||'',digest('counter-csrf:'+req.cookies.staff)))return res.sendStatus(403)
+    next()
+  })
   app.use('/api',limiter({skip:req=>req.method==='GET'&&req.path.startsWith('/card/'),...sharedStore(db,'api'),limit:180,windowMs:60000,message:{error:'Please wait a minute.'}}))
+  app.use(['/c','/staff','/businesses','/admin','/hq'],limiter({...sharedStore(db,'pages'),limit:150,windowMs:60000}))
   app.use('/api/card',limiter({...sharedStore(db,'balance'),limit:1200,windowMs:60000}))
   app.use((req,res,next)=>{
+    if(req.method==='POST'&&/^\/s\/[^/]+\/?$/i.test(req.path)&&req.is('application/x-www-form-urlencoded')){
+      res.set('Cache-Control','private, no-store')
+      return express.urlencoded({extended:false,limit:512,parameterLimit:1})(req,res,next)
+    }
     if(req.method==='POST'&&!req.is('application/json'))return res.sendStatus(415)
     res.set('Cache-Control','private, no-store')
     next()
   },express.json({limit:'2mb'}))
+  app.use('/api',(req,res,next)=>{
+    if(req.method==='POST'){
+      if(!req.body||Array.isArray(req.body)||typeof req.body!=='object')return res.sendStatus(400)
+      if(/^\/(logout|signout|staff\/sync|studio\/[^/]+\/remove)\/?$/i.test(req.path)&&Object.keys(req.body).length)return res.sendStatus(400)
+    }
+    next()
+  })
   app.get('/health',async(_,res)=>{
     await db.one('SELECT 1 AS ok')
-    res.json({ok:true,mode:'live',database:db.pg?'postgres':'sqlite'})
+    res.json(live?{ok:true}:{ok:true,mode:'live',database:db.pg?'postgres':'sqlite'})
   })
   const appleFlush=pushWorker(db,apple)
   // Short, awaited requests also work when the platform freezes the instance after a response.
-  const drain=async()=>{
-    await Promise.all([w.flush(),appleFlush()])
+  const drain=async shop=>{
+    await Promise.all([w.flush(shop),appleFlush(shop)])
   }
   app.locals.drain=drain
   app.get('/api/cron/wallet',async(req,res)=>{
@@ -69,9 +110,10 @@ export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseA
     if(Number(failed.total))await alertOperator('Wallet updates pending after retry')
     res.json({ok:true})
   })
-  app.post('/api/staff/sync',async(req,res)=>{
-    if(!await session(req,db))return res.sendStatus(401)
-    await drain()
+  app.post('/api/staff/sync',limiter({...sharedStore(db,'staff-sync'),limit:40,windowMs:60000}),async(req,res)=>{
+    const staff=await session(req,db)
+    if(!staff)return res.sendStatus(401)
+    await drain(staff.id)
     res.status(204).end()
   })
   app.get(['/terms','/privacy'],notice)
@@ -90,7 +132,7 @@ export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseA
   app.use(async(err,req,res,next)=>{
     if(res.headersSent)return next(err)
     const invalid=err.name==='ZodError'||[400,413].includes(err.status)
-    if(!invalid){console.error('Request failed',err.name);await alertOperator('Application error')}
+    if(!invalid){console.error('Request failed');await alertOperator('Application error')}
     res.status(invalid?400:500).json({error:invalid?'Check the details and try again.':'Could not complete this request.'})
   })
   return app
@@ -98,6 +140,7 @@ export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseA
 // Vercel detects the default Express export. Cold starts share one initialization.
 const deployment=express()
 deployment.disable('x-powered-by')
+harden(deployment)
 // Some Express builds route generated public assets through the function too.
 if(serverless)deployment.use(express.static(fileURLToPath(new URL('../../public/',import.meta.url)),{index:false}))
 let active
@@ -134,6 +177,10 @@ deployment.use(async(req,res,next)=>{
     console.warn('Loyalty service initialization failed',code,category)
     res.status(503).json({error:'The card service is temporarily unavailable.'})
   }
+})
+deployment.use((err,req,res,next)=>{
+  if(res.headersSent)return res.end()
+  res.status(err.status===400?400:500).json({error:'Unable to complete request.'})
 })
 export default deployment
 

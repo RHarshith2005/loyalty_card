@@ -7,7 +7,7 @@ const files={}
 function include(path){
   if(!lstatSync(path).isFile())throw Error('Expected a regular file: '+path)
   const content=readFileSync(path)
-  if(path.endsWith('.env.example')&&/^(?!PORT=|PUBLIC_URL=http:\/\/localhost:\d+$|NODE_ENV=development$|STAMP_COOLDOWN_MINUTES=|DEMO_ONLY=false$|SUPABASE_AUTH_ENABLED=false$|APPLE_WALLET_ENABLED=false$)[A-Z_]+=.+$/m.test(content.toString().replaceAll('\r','')))
+  if(path.endsWith('.env.example')&&/^(?!PORT=|PUBLIC_URL=http:\/\/localhost:\d+$|NODE_ENV=development$|STAMP_COOLDOWN_MINUTES=|DEMO_ONLY=false$|FIREBASE_ENABLED=false$|APPLE_WALLET_ENABLED=false$)[A-Z_]+=.+$/m.test(content.toString().replaceAll('\r','')))
     throw Error('Clear private settings from '+path+' before sharing')
   files['Phirse/'+path.replaceAll('\\','/')]=content
 }

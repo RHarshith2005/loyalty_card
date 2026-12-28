@@ -18,7 +18,8 @@ export async function session(req,db) {
   let auth
   try { auth=jwt.verify(req.cookies.staff,signing,{algorithms:['HS256'],audience:'staff'}) }
   catch {return null}
-  const shop=await db.one('SELECT * FROM shops WHERE id=?',[auth.shop])
+  const shop=await db.one(`SELECT s.* FROM shops s JOIN sessions a ON a.shop_id=s.id
+    WHERE s.id=? AND a.sid=? AND a.role='staff' AND a.expires>?`,[auth.shop,digest('staff:'+req.cookies.staff),Date.now()])
   if(!shop)return null
   if(auth.cashier){
     const c=await db.one('SELECT * FROM cashiers WHERE shop_id=? AND id=? AND enabled=1',[shop.id,auth.cashier])
@@ -51,12 +52,13 @@ export function transition(card,shop,action,now=Date.now(),amount) {
 }
 
 // Read and lock before applying the rules so simultaneous scans cannot race.
-export async function apply(db,w,shop,id,action,apple,amount) {
+export async function apply(db,w,shop,id,action,apple,amount,requestId,sid) {
   return db.tx(async q=>{
     const latest=await q.one('SELECT * FROM shops WHERE id=?'+lock(db),[shop.id])
     if(!latest||shop.pin_hash&&latest.pin_hash!==shop.pin_hash)return {error:'Sign in again'}
+    if(sid&&!await q.one("SELECT sid FROM sessions WHERE sid=? AND shop_id=? AND role='staff' AND expires>?",[sid,shop.id,Date.now()]))return {error:'Sign in again'}
     if(shop.cashier){
-      if(!await q.one('SELECT id FROM cashiers WHERE id=? AND shop_id=? AND enabled=1',[shop.cashier.id,shop.id]))return {error:'Sign in again'}
+      if(!await q.one('SELECT id FROM cashiers WHERE id=? AND shop_id=? AND enabled=1 AND pin_hash=?',[shop.cashier.id,shop.id,shop.cashier.pin_hash]))return {error:'Sign in again'}
     }else if(shop.pin_hash&&(!latest.shared_enabled||latest.shared_revision!==shop.shared_revision))return {error:'Sign in again'}
     shop={...latest,cashier:shop.cashier}
     if(action==='undo'){
@@ -69,6 +71,7 @@ export async function apply(db,w,shop,id,action,apple,amount) {
       await q.all("UPDATE cards SET stamps=stamps-1,state='active',last_stamp_at=?,valid_until=? WHERE id=?",[entry.previous_at,entry.previous_until,card.id])
       await q.all('UPDATE stamp_log SET undone=1 WHERE id=?',[entry.id])
       await q.all("INSERT INTO stamp_log(card_id,shop_id,action,at,cashier_id) VALUES(?,?,'undo',?,?)",[card.id,shop.id,new Date().toISOString(),actor||null])
+      await q.all('DELETE FROM rate_buckets WHERE bucket=?',[digest('scan:stamp:'+card.id)])
       await changed(q,card,apple)
       await w.queue(q,'card:'+card.id)
       return {updated:card.id,stamps:card.stamps-1}
@@ -81,6 +84,14 @@ export async function apply(db,w,shop,id,action,apple,amount) {
     const next=action==='stamp'&&lifecycle(shop).blocked&&card?.state!=='reward_ready'?
       {error:'Stamps paused. Existing rewards can still be redeemed.'}:transition(card,shop,action,Date.now(),amount)
     if(next.minimum&&amount===undefined)return next
+    // The shop row lock serializes both terminals. Never consume a key on a declined sale.
+    if(!next.error&&requestId){
+      const now=Date.now(),sale=digest('sale:'+shop.id+':'+requestId),scan=digest('scan:'+action+':'+id)
+      if(await q.one('SELECT hits FROM rate_buckets WHERE bucket IN (?,?) AND expires>?',[sale,scan,now]))
+        return {error:'Already scanned. Check the balance before trying again.'}
+      for(const [bucket,ttl] of [[sale,86400000],[scan,2000]])
+        await q.all('INSERT INTO rate_buckets(bucket,hits,expires) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET expires=excluded.expires',[bucket,now+ttl])
+    }
     const entry=await q.one('INSERT INTO stamp_log(card_id,shop_id,action,reason,at,cashier_id,previous_at,previous_until) VALUES(?,?,?,?,?,?,?,?) RETURNING id',
       [card?.shop_id===shop.id?card.id:null,shop.id,next.error?'refused':action,next.error||null,new Date().toISOString(),shop.cashier?.id??null,card?.shop_id===shop.id?card.last_stamp_at:null,card?.valid_until??null])
     const summary={goal:shop.goal,reward:shop.reward_text}
@@ -95,9 +106,10 @@ export async function apply(db,w,shop,id,action,apple,amount) {
   })
 }
 export function api(app,db,w,apple){
+  app.use(['/api/stamp','/api/redeem','/api/undo','/api/staff/sync'],rateLimit({...sharedStore(db,'sales'),limit:90,windowMs:60000,message:{error:'Too many requests. Please wait.'}}))
   const codes=rateLimit({...sharedStore(db,'code'),limit:20,windowMs:60000,message:{error:'Try again in one minute.'}})
   app.post('/api/checkout-code',codes,async(req,res)=>{
-    const id=verify(req.body?.token)
+    const id=verify(z.object({token:z.string().max(200)}).strict().parse(req.body).token)
     const c=id&&await db.one('SELECT shop_id FROM cards WHERE id=?',[id])
     if(!c)return res.sendStatus(404)
     const code=String(randomInt(10000000,100000000))
@@ -109,7 +121,7 @@ export function api(app,db,w,apple){
   app.post('/api/resolve-code',codes,async(req,res)=>{
     const s=await session(req,db)
     if(!s)return res.sendStatus(401)
-    const code=z.string().regex(/^\d{8}$/).parse(req.body.code)
+    const {code}=z.object({code:z.string().regex(/^\d{8}$/)}).strict().parse(req.body)
     const c=await db.one('DELETE FROM checkout_codes WHERE shop_id=? AND lookup=? AND expires>? RETURNING card_id',[s.id,digest('code:'+s.id+code),Date.now()])
     if(!c)return res.status(409).json({error:'Check the code or request a new one.'})
     res.json({token:sign(c.card_id)})
@@ -117,7 +129,7 @@ export function api(app,db,w,apple){
   app.post('/api/undo',async(req,res)=>{
     const shop=await session(req,db)
     if(!shop)return res.sendStatus(401)
-    const result=await apply(db,w,shop,z.string().regex(/^\d+$/).parse(req.body.undo),'undo',apple)
+    const result=await apply(db,w,shop,z.object({undo:z.string().regex(/^\d{1,19}$/)}).strict().parse(req.body).undo,'undo',apple,undefined,undefined,digest('staff:'+req.cookies.staff))
     if(result.error)return res.status(409).json(result)
     updates.emit(result.updated)
     res.json({ok:true,stamps:result.stamps,sync:serverless&&(apple.enabled||w.enabled)})
@@ -127,7 +139,8 @@ export function api(app,db,w,apple){
     if(!shop)return res.status(401).json({error:'Sign in again'})
     const input=z.object({token:z.string().max(200),amount:z.number().min(0).max(100000000).optional()}).strict().safeParse(req.body)
     const id=input.success?verify(input.data.token):null
-    const result=await apply(db,w,shop,id,action,apple,input.data?.amount)
+    const key=z.uuid().parse(req.get('Idempotency-Key'))
+    const result=await apply(db,w,shop,id,action,apple,input.data?.amount,key,digest('staff:'+req.cookies.staff))
     if(!result.error){
       updates.emit(id)
       if(serverless&&(apple.enabled||w.enabled))result.sync=true

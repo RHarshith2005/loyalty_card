@@ -7,7 +7,7 @@ The frontend uses HTML, CSS and browser JavaScript modules. Express renders the 
 | Screen | HTML template | JavaScript |
 | --- | --- | --- |
 | Homepage | [home](views/home.html) | [home](public/js/home.js) |
-| Owner and provider sign-in | [login](views/login.html) | [login](public/js/login.js) |
+| Owner and provider sign-in | [Google sign-in](views/firebase.html) | [Firebase client](public/js/firebase-login.js) |
 | Provider HQ and owner workspace | [admin](views/admin.html) | [admin](public/js/admin.js), [studio](public/js/studio.js) |
 | Public business list | [directory](views/businesses.html), [listing](views/business.html) | Rendered on the server |
 | Customer join and active card | [landing](views/landing.html), [card](views/card.html) | [customer](public/js/customer.js), [renderer](public/js/card.js) |

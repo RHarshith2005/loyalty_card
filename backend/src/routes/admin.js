@@ -1,4 +1,4 @@
-import {studio,profile,design,rules,artwork,unpack,archive,decodeArt} from './studio.js'
+import {studio,profile,design,rules,artwork,unpack,archive,decodeArt,decodeLogo} from './studio.js'
 import {team,report,pinIndex} from './team.js'
 import {session} from './api.js'
 import {changed} from '../wallet/apns.js'
@@ -6,12 +6,14 @@ import {protect,portalSession} from '../auth/identity.js'
 import {audit,day,lock,initial,invite,lifecycle,plan,subscribe} from '../loyalty/business.js'
 import z from 'zod'
 import bcrypt from 'bcryptjs'
-import sharp from 'sharp'
-import {cooldown,serverless,base} from '../config.js'
+import {cooldown,serverless,base,production} from '../config.js'
 import {slug} from './staff.js'
-import {view} from './customer.js'
+import {firebasePage} from '../auth/firebase.js'
+import {readFileSync} from 'node:fs'
 import {today} from '../database/db.js'
 
+const loginPage=readFileSync(new URL('../../../frontend/views/firebase.html',import.meta.url),'utf8')
+const dashboard=readFileSync(new URL('../../../frontend/views/admin.html',import.meta.url),'utf8')
 const text=z.string().trim().min(1).max(40)
 const fields=z.object({
   restore:z.uuid().optional(),profile:profile.optional(),design:design.optional(),rules:rules.optional(),artwork:artwork.optional(),
@@ -23,29 +25,22 @@ const fields=z.object({
   logo:z.string().max(1500000).nullable(),cooldown_minutes:z.number().int().min(0).max(10080)
 }).strict()
 const form=fields.refine(d=>(d.lat===null)===(d.lng===null)&&!!(d.original||d.pin))
-async function decodeLogo(data) {
-  if(!/^data:image\/(png|jpeg|webp);base64,/.test(data))return null
-  try {
-    const src=sharp(Buffer.from(data.split(',')[1],'base64'),{limitInputPixels:16000000})
-    if(!['png','jpeg','webp'].includes((await src.metadata()).format))return null
-    const image=await src.rotate().resize(466,466,{fit:'contain',background:'#ffffff00'}).extend({top:97,left:97,bottom:97,right:97,background:'#ffffff00'}).png().toBuffer()
-    return 'data:image/png;base64,'+image.toString('base64')
-  } catch {return null}
-}
 export function admin(app,db,w,apple){
   for(const [path,role] of [['/admin','owner'],['/hq','hq']]){
     app.get(path,async(req,res)=>{
-      if(app.locals.supabase){
-        if(req.query.link==='1'||!await portalSession(db,req,role))return view(res,'login')
-        return view(res,'admin',true)
-      }
-      view(res,'admin')
+      const {firebase}=app.locals
+      if(!firebase)return res.status(503).type('text').send(production?
+        'Google sign-in is temporarily unavailable.':
+        'Phirse needs Firebase Google sign-in. Run npm run firebase:setup, then restart with npm start.')
+      if(req.query.link==='1'||!await portalSession(db,req,role))return firebasePage(res,loginPage,firebase)
+      res.send(dashboard)
     })
   }
   app.use('/api/admin',protect(db))
   studio(app,db,fields)
   team(app,db)
   app.post('/api/admin/sync',async(req,res)=>{
+    z.object({id:slug.optional()}).strict().parse(req.body)
     if(req.body?.id){
       const id=slug.parse(req.body.id)
       if(!req.operator&&id!==req.owned)return res.sendStatus(403)
@@ -53,7 +48,7 @@ export function admin(app,db,w,apple){
       await w.queue(db,'shop:'+id)
     }
     if(req.operator)await audit(db,'Wallet sync requested',req.body?.id)
-    await app.locals.drain()
+    await app.locals.drain(req.operator?req.body?.id:req.owned)
     res.status(204).end()
   })
   app.post('/api/staff/theme',async(req,res)=>{
@@ -81,7 +76,7 @@ export function admin(app,db,w,apple){
   app.get('/api/admin',async(req,res)=>{
     const scope=req.operator?[]:[req.owned]
     const start=new Date(Date.parse(today())-29*86400000).toISOString()
-    const shops=await db.all(`SELECT id,name,address,shared_enabled,plan,cycle,monthly,design,rules,artwork IS NOT NULL AS has_art,${req.operator?'profile,':''}setup,trial_end,paid_until,grace,manual,${app.locals.supabase?'supabase_owner':'password_hash'} IS NOT NULL AS registered,entry_mode,staff_style,owner_hash IS NOT NULL AS has_owner,accent_word,goal,theme,reward_text,lat,lng,cooldown_minutes,revision,
+    const shops=await db.all(`SELECT id,name,address,shared_enabled,plan,cycle,monthly,design,rules,artwork IS NOT NULL AS has_art,${req.operator?'profile,':''}setup,trial_end,paid_until,grace,manual,supabase_owner IS NOT NULL AS registered,entry_mode,staff_style,accent_word,goal,theme,reward_text,lat,lng,cooldown_minutes,revision,
       logo_url IS NOT NULL AS has_logo,
       (SELECT count(*) FROM stamp_log WHERE shop_id=s.id AND action='stamp' AND undone=0 AND at>=?) AS visits,
       (SELECT count(*) FROM stamp_log WHERE shop_id=s.id AND action='redeem' AND at>=?) AS recent_rewards,

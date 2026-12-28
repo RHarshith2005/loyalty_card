@@ -14,8 +14,8 @@ The editable starting proposal in backend/src/loyalty/plans.js is ₹999 setup, 
 
 ## Handoff
 
-1. At /hq sign in with your provider password and authenticator code. Select **Add café**. Set a permanent link ID such as noor-cafe, add the logo and check both sides of the card. Agree on reward, cooldown and stamp goal. Choose a private six-digit counter PIN, plan and dates. Save.
-2. Copy the invitation once and hand it directly to the owner. It expires in 24 hours. Reissuing it terminates existing owner access. The owner sets a password and saves the café ID for future logins at /admin. Existing owners can exchange a legacy key once using **Use my existing owner key**.
+1. At /hq sign in with your approved Google account and authenticator code. Select **Add café**. Set a permanent link ID such as noor-cafe, add the logo and check both sides of the card. Agree on reward, cooldown and stamp goal. Choose a private six-digit counter PIN, plan and dates. Save.
+2. Copy the invitation once and hand it directly to the owner. It expires in 24 hours. Reissuing it terminates existing owner access. The owner links a Google account and saves the café ID for future logins at /admin. Send a new invitation to owners who used an older sign-in method.
 3. At **Staff**, create a name and unique six-digit PIN for each cashier. Set up the phone before disabling the shared counter PIN. Disable individual accounts when a cashier leaves.
 4. At **Counter setup**, open **Set up the staff phone** and scan the private QR. Add the scanner to the Home Screen, reopen the icon, enter a PIN and allow the camera. Staff get a 12-hour session. Use Sign out at handover. A browser bookmark also works.
 5. Print an A6 counter stand or A4 poster with the public join code after domain and name clearance. Customers see /s/cafe-id. Staff use /staff/cafe-id/scan. The permanent link can also go on a URL-compatible NFC tag. Never expose customer QR codes, invite links or PINs on signs.

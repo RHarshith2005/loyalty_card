@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · Phirse</title>
+<link rel="icon" href="/phirse.svg"><link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/admin.css"><script type="module" src="/js/firebase-login.js?v=2"></script>
+</head><body>
+<header><a class="brand" href="/"><img src="/phirse.svg" alt="">Phirse</a><strong id="portal"></strong></header>
+<form id="auth" method="post" hidden>
+  <h2>Sign in</h2><p id="auth-help"></p>
+  <label id="shop-login">Café link ID<input name="id" maxlength="48" autocapitalize="none" spellcheck="false"></label>
+  <label id="otp" hidden>Authenticator or recovery code<input name="code" type="password" minlength="6" maxlength="40" autocapitalize="none" spellcheck="false" autocomplete="one-time-code" disabled></label>
+  <button id="submit-login" class="primary">Continue with Google</button>
+  <button id="switch-google" type="button" hidden>Use another Google account</button>
+</form>
+<p id="message" role="status">Loading Google sign-in…</p>
+</body></html>

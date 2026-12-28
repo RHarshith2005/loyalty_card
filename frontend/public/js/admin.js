@@ -8,11 +8,9 @@ import {esc} from './theme.js'
 const $=s=>document.querySelector(s)
 const editor=$('#editor'),mount=$('#mount'),fields=editor.elements
 const provider=location.pathname==='/hq',role=provider?'hq':'owner'
-const remote=document.body.hasAttribute('data-supabase')
 let current=null,settings,logo=null,timer,step=0
 const invite=new URLSearchParams(location.hash.slice(1)).get('invite')
 if(invite)history.replaceState({},'',location.pathname)
-const auth=$('#auth')
 $('#portal').textContent=provider?'Provider HQ':'Café studio'
 function say(t){
   $('#message').textContent=t
@@ -20,44 +18,19 @@ function say(t){
   timer=setTimeout(()=>$('#message').textContent='',7000)
 }
 async function api(path,body){
-  const res=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'X-Portal':role,'X-CSRF':settings?.csrf||'','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
+  const headers={'X-Portal':role,'X-CSRF':settings?.csrf||'','Content-Type':'application/json'}
+  const res=await fetch('/api/'+path,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined})
   if(res.status===204)return {}
   const data=await res.json().catch(()=>({}))
   if(!res.ok){
-    if(res.status===401&&!path.startsWith('auth/')){
+    if(res.status===401){
       settings=null
       $('#studio').hidden=$('#exit').hidden=true
-      if(remote)location.replace(location.pathname)
-      else auth.hidden=false
+      location.replace(location.pathname)
     }
-    throw Error(data.error||'Request failed. Please try again.')
+    throw Object.assign(Error(data.error||'Request failed. Please try again.'),{status:res.status})
   }
   return data
-}
-function login(useKey=false){
-  auth.hidden=false
-  $('#shop-login').hidden=provider||!!invite||useKey
-  $('#otp').hidden=!provider
-  $('#legacy').hidden=!useKey
-  $('#changeover').hidden=provider||!!invite
-  $('#changeover').textContent=useKey?'Back to sign in':'Use my existing owner key'
-  $('#changeover').onclick=()=>login(!useKey)
-  $('#auth h2').textContent=provider?'Provider sign in':invite||useKey?'Set your password':'Welcome back'
-  $('#auth-help').textContent=invite||useKey?'Choose at least 12 characters. Save your café link ID after signing in.':provider?'Use your password and the code from your authenticator.':'Use the ID at the end of your café link.'
-  $('#submit-login').textContent=invite||useKey?'Create password':'Sign in'
-  auth.elements.password.autocomplete=invite||useKey?'new-password':'current-password'
-  for(const el of auth.querySelectorAll('input'))el.required=!(el.parentElement.hidden)
-  auth.onsubmit=async e=>{
-    e.preventDefault()
-    const d=Object.fromEntries(new FormData(auth))
-    $('#submit-login').disabled=true
-    try{
-      await api('auth/'+role,{password:d.password,...(provider?{code:d.code}:invite?{invite}:useKey?{key:d.key}:{id:d.id.trim()})})
-      auth.reset()
-      await load()
-      if(!provider)openShop(settings.shops[0])
-    }catch(e){say(e.message)}finally{$('#submit-login').disabled=false}
-  }
 }
 function read(){
   const d=Object.fromEntries(new FormData(editor))
@@ -137,7 +110,6 @@ function list(){
 }
 async function load(){
   settings=await api('admin')
-  auth.hidden=true
   $('#exit').hidden=$('#studio').hidden=false
   $('#dash').hidden=!provider
   $('#sync').textContent=[settings.wallet?'Google Wallet active':'Web cards active',settings.apple?'Apple Wallet active':''].join(' ')
@@ -156,7 +128,12 @@ async function load(){
   }
 }
 $('#filters').oninput=list
-$('#exit').onclick=async()=>{try{await api('signout',{});location.replace(location.pathname)}catch(e){say(e.message)}}
+$('#exit').onclick=async()=>{
+  try{
+    await api('signout',{})
+    location.replace(location.pathname)
+  }catch(e){say(e.message)}
+}
 $('#refresh').onclick=()=>refresh().catch(e=>say(e.message))
 $('#add').onclick=()=>openShop(null)
 $('#back-list').onclick=()=>{
@@ -186,6 +163,7 @@ for(const id of ['logo','art'])$('#'+id).onchange=async e=>{
   const file=e.target.files[0],start=epoch
   const limit=id==='logo'?1048576:409600
   if(!file)return
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type)){e.target.value='';return say('Choose a PNG, JPEG or WebP image.')}
   if(file.size>limit){e.target.value='';return say(id==='logo'?'Choose a logo under 1 MB.':'Choose a photo under 400 KB.')}
   loadingMedia++
   try{
@@ -250,7 +228,7 @@ function showInvite(link){
   $('#owner-result').scrollIntoView({block:'center'})
 }
 $('#issue').onclick=async()=>{
-  if(!current||!provider||!confirm('This ends current owner sessions and replaces any existing invite or password. Continue?'))return
+  if(!current||!provider||!confirm('This ends current owner sessions and replaces any existing invite or linked Google account. Continue?'))return
   try{showInvite((await api('hq/'+current.id,{action:'invite'})).link)}catch(e){say(e.message)}
 }
 $('#wallet-sync').onclick=async()=>{
@@ -464,14 +442,11 @@ async function openShop(s,seed,id,active=0){
   scrollTo(0,0)
 }
 async function start(){
-  if(remote){
-    if(invite&&!provider)return location.replace('/admin?link=1#invite='+encodeURIComponent(invite))
-    try{await load();if(!provider)openShop(settings.shops[0])}catch(e){say(e.message)}
-    return
-  }
-  login()
-  if(invite)return
-  try{await load();if(!provider)openShop(settings.shops[0])}catch(e){login();if(e.message!=='Sign in to continue.')say(e.message)}
+  if(invite&&!provider)return location.replace('/admin?link=1#invite='+encodeURIComponent(invite))
+  try{
+    await load()
+    if(!provider)openShop(settings.shops[0])
+  }catch(e){say(e.message)}
 }
 start()
 
@@ -498,10 +473,11 @@ function ownerView(s,details){
   $('#log').innerHTML=[...events.map(e=>({t:Number(e.at),text:e.event})),...log.map(e=>({t:Date.parse(e.at),text:[names[e.action],e.undone?'Reversed':'',e.cashier,e.reason].filter(Boolean).join(' · ')}))].sort((a,b)=>b.t-a.t).map(e=>'<div class="event"><strong>'+esc(e.text)+'</strong>'+when(e.t)+'</div>').join('')||'No recent activity.'
   $('#cashiers').innerHTML=`<h2>Cashiers</h2><form id="add-person">${s.profile?.branches?.length?'<label>Branch<select name="branch"><option value="">All branches</option>'+s.profile.branches.map(b=>'<option>'+esc(b)+'</option>').join('')+'</select></label>':''}<label>Name<input required name="name" maxlength="40"></label><label>6-digit PIN<input type="password" inputmode="numeric" name="pin" required pattern="[0-9]{6}" maxlength="6" autocomplete="new-password"></label><button class="primary">Add cashier</button></form>
     ${team.map(p=>`<div class="shop"><strong>${esc(p.name)}<small>${esc(p.branch||'All branches')}${p.stamps==null?'':' · '+p.stamps+' stamps'}</small></strong>${p.enabled?'<button data-disable="'+p.id+'">Disable</button>':'Disabled'}</div>`).join('')}
-    <p>Each cashier enters their own PIN on the same scanner. Disable the shared counter PIN after testing individual access.</p><button id="shared">${s.shared_enabled?'Disable':'Enable'} shared PIN</button>`
+    <p>Each cashier enters their own PIN on the same scanner. Disable the shared counter PIN after testing individual access.</p><button id="revoke-staff">Sign out all staff devices</button> <button id="shared">${s.shared_enabled?'Disable':'Enable'} shared PIN</button>`
   const change=async d=>{try{await api('admin/team',provider?{...d,shop:s.id}:d);await refresh();say('Cashier access updated')}catch(e){say(e.message)}}
   $('#add-person').onsubmit=e=>{e.preventDefault();change({action:'add',...Object.fromEntries(new FormData(e.target))})}
   for(const b of document.querySelectorAll('[data-disable]'))b.onclick=()=>change({action:'disable',id:b.dataset.disable})
+  $('#revoke-staff').onclick=()=>{if(confirm('Sign out all staff devices for this café?'))change({action:'revoke'})}
   $('#shared').onclick=()=>change({action:'shared',enabled:!s.shared_enabled})
   function select(i){
     if(changed&&tab!==i){

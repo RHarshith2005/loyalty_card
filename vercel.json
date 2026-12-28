@@ -1,8 +1,37 @@
 {
-  "$schema":"https://openapi.vercel.sh/vercel.json",
-  "installCommand":"npm ci && curl -fsS --retry 3 https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt -o backend/src/database/supabase-ca.crt && openssl x509 -in backend/src/database/supabase-ca.crt -noout -checkend 0",
-  "buildCommand":"npm run build",
-  "regions":["bom1"],
-  "crons":[{"path":"/api/cron/wallet","schedule":"15 3 * * *"}],
-  "headers":[{"source":"/demo.html","headers":[{"key":"X-Content-Type-Options","value":"nosniff"},{"key":"Referrer-Policy","value":"no-referrer"}]}]
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npm ci && curl -fsS --retry 3 https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt -o backend/src/database/supabase-ca.crt && openssl x509 -in backend/src/database/supabase-ca.crt -noout -checkend 0",
+  "buildCommand": "npm audit --audit-level=high && npm run build",
+  "regions": [
+    "bom1"
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/wallet",
+      "schedule": "15 3 * * *"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=31536000"
+        }
+      ]
+    }
+  ]
 }

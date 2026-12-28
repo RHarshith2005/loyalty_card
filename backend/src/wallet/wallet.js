@@ -93,11 +93,13 @@ export function wallet(db,{issuer=process.env.GOOGLE_ISSUER_ID,json=process.env.
     }
   }
   let busy=false
-  async function flush() {
+  async function flush(shop) {
     if(!enabled||busy)return
     busy=true
     try {
-      const jobs=await db.all('SELECT * FROM wallet_jobs WHERE due<=? ORDER BY due LIMIT ?',[Date.now(),serverless?3:12])
+      const scope=shop?" AND (job=? OR job IN (SELECT 'card:'||id FROM cards WHERE shop_id=?))":''
+      const jobs=await db.all('SELECT * FROM wallet_jobs WHERE due<=?'+scope+' ORDER BY due LIMIT ?',
+        [Date.now(),...(shop?['shop:'+shop,shop]:[]),serverless?3:12])
       for(const {job,version,attempts} of jobs){
         // Claim a lease. Another instance may already have processed this revision.
         const claimed=await db.one('UPDATE wallet_jobs SET due=? WHERE job=? AND version=? AND due<=? RETURNING version',
