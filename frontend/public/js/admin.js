@@ -197,6 +197,7 @@ for(const id of ['logo','art'])$('#'+id).onchange=async e=>{
   const file=e.target.files[0],start=epoch
   const limit=id==='logo'?1048576:409600
   if(!file)return
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type)){e.target.value='';return say('Choose a PNG, JPEG or WebP image.')}
   if(file.size>limit){e.target.value='';return say(id==='logo'?'Choose a logo under 1 MB.':'Choose a photo under 400 KB.')}
   loadingMedia++
   try{

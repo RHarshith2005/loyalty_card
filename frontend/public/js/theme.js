@@ -11,7 +11,7 @@ export function angle(seed,i) {
   return (h>>>0)%19-9
 }
 export function esc(t) {
-  return String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+  return String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 }
 export function mark(letter,rotation) {
   return `<g transform="rotate(${rotation} 50 50)" filter="url(#rough)" fill="none" stroke="currentColor">
