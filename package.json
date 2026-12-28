@@ -10,6 +10,7 @@
     "db:connect": "node backend/scripts/connect-database.js",
     "db:check": "node backend/scripts/connect-database.js --check",
     "wallet:check": "node backend/scripts/google-check.js",
+    "firebase:setup": "node backend/scripts/firebase-setup.js",
     "auth:setup": "node backend/scripts/auth-setup.js",
     "preflight": "node backend/scripts/preflight.js",
     "restore-check": "node backend/scripts/restore-check.js",

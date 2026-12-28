@@ -49,3 +49,20 @@ test('Google login requires the approved HQ UID plus an unused second factor and
   assert.equal((await post('owner',{id:'noor-cafe'},'other')).status,401)
   assert.equal((await post('owner',{id:'noor-cafe'},'owner123')).status,200)
 })
+
+test('local enrollment displays only the signed-in UID and cannot issue HQ access',async t=>{
+  const db=await openDB('',true)
+  const setup={...auth,hq:''}
+  const server=(await build(db,{enabled:false},{enabled:false},null,null,setup)).listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>{server.closeAllConnections();server.close();db.close()})
+  const base='http://127.0.0.1:'+server.address().port
+  const page=await fetch(base+'/hq')
+  assert.match(await page.text(),/data-enroll/)
+  const login=await fetch(base+'/api/auth/hq',{method:'POST',headers:{
+    authorization:token(),'Content-Type':'application/json'},body:'{}'})
+  assert.equal(login.status,403)
+  assert.equal(login.headers.get('set-cookie'),null)
+  assert.equal((await login.json()).uid,'provider123')
+  assert.equal((await db.one('SELECT count(*) AS n FROM sessions')).n,0)
+})

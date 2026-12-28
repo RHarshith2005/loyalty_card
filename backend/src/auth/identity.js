@@ -98,6 +98,10 @@ export function identity(app,db){
         return issue(q,res,'hq',null)
       }))
     }
+    if(firebase&&!firebase.hq&&!production){
+      // A locally verified identity can display its own UID. Only the operator can approve it in configuration.
+      return res.status(403).json({uid:req.principal.uid})
+    }
     const {HQ_PASSWORD_HASH:hash,HQ_TOTP_HEX:seed,HQ_RECOVERY_HASHES:codes}=process.env
     if((!auth&&!hash)||!seed||!codes)return res.status(503).json({error:'Provider setup required. Run npm run hq locally and load the private settings.'})
     const {password,code}=(firebase?login.pick({code:true}).strict():auth?login.pick({code:true}):login.strict()).parse(req.body)

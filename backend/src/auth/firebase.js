@@ -37,7 +37,7 @@ export function firebaseAuth(env=process.env,request=fetch,live=false){
   return {origin,hq,authenticate,project,key,app}
 }
 
-export function firebasePage(res,html,{project,key,app}){
+export function firebasePage(res,html,{project,key,app,hq}){
   const domain='https://'+project+'.firebaseapp.com'
   res.set('Cross-Origin-Opener-Policy','same-origin-allow-popups')
   res.set('Content-Security-Policy',[
@@ -48,5 +48,5 @@ export function firebasePage(res,html,{project,key,app}){
     "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com "+domain
   ].join('; '))
   // Only public Firebase Web identifiers reach the sign-in page. Values are allowlisted above.
-  return res.send(html.replace('<body>','<body data-project="'+project+'" data-key="'+key+'" data-app="'+app+'">'))
+  return res.send(html.replace('<body>','<body '+(hq?'':'data-enroll ')+'data-project="'+project+'" data-key="'+key+'" data-app="'+app+'">'))
 }
