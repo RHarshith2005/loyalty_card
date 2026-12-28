@@ -1,3 +1,4 @@
+import {visitCard} from './browser.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
@@ -13,7 +14,7 @@ async function setup(t,settings) {
   const server=app.listen(0,'127.0.0.1')
   await once(server,'listening')
   t.after(async()=>{server.closeAllConnections();server.close();await db.close()})
-  const request=(path,options={})=>fetch('http://127.0.0.1:'+server.address().port+path,{redirect:'manual',...options})
+  const request=(path,options={})=>visitCard('http://127.0.0.1:'+server.address().port+path,{redirect:'manual',...options})
   return {db,request,w}
 }
 test('iOS entry respects cookies, feature flag, web, manual, bots and Android',async t=>{

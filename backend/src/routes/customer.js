@@ -10,7 +10,7 @@ import {rateLimit} from 'express-rate-limit'
 import {touchIcon} from '../wallet/images.js'
 import {palette,esc} from '../../../frontend/public/js/theme.js'
 import qr from 'qrcode'
-import {newId,sign,verify} from '../auth/tokens.js'
+import {newId,sign,verify,digest,equal} from '../auth/tokens.js'
 import {seedFor} from '../wallet/images.js'
 import {cookie} from '../config.js'
 import {render} from '../render.js'
@@ -82,9 +82,14 @@ export function customer(app,db,w,apple) {
     if(req.query.download==='1')res.attachment(shop.id+'-join.png')
     res.type('png').send(await qr.toBuffer(link,{width:900,margin:4,errorCorrectionLevel:'M'}))
   })
-  app.get('/s/:slug',rateLimit({...sharedStore(db,'join'),limit:120,windowMs:60000}),async(req,res)=>{
+  const join=rateLimit({...sharedStore(db,'join'),limit:120,windowMs:60000})
+  const issue=rateLimit({...sharedStore(db,'issue'),limit:30,windowMs:60000})
+  app.get('/s/:slug',join,openCard)
+  app.post('/s/:slug',issue,openCard)
+  async function openCard(req,res){
     // TODO: NFC tags will point to this URL later. For now the link is opened by typing it or scanning a normal QR.
     const {slug}=req.params
+    if(!/^[a-z0-9-]{1,48}$/.test(slug))return res.sendStatus(404)
     const shop=await db.one('SELECT entry_mode,name,goal,reward_text FROM shops WHERE id=?',[slug])
     if(!shop)return res.status(404).send('Shop not found')
     res.vary('User-Agent').vary('Purpose').vary('Sec-Purpose')
@@ -95,16 +100,42 @@ export function customer(app,db,w,apple) {
     const name='card_'+slug
     let token=req.cookies[name]
     const fresh=(await snapshot(db,token))?.slug!==slug
+    const challenge='join_'+slug,now=Date.now()
+    const proof=(nonce,until)=>digest(['issue',slug,nonce,until].join(':'))
+    if(fresh&&req.method==='GET'){
+      const nonce=newId(),until=now+180000
+      res.cookie(challenge,nonce,{...cookie,maxAge:180000})
+      res.set('Referrer-Policy','same-origin')
+      const manual=['cross-site','same-site'].includes(req.get('Sec-Fetch-Site'))
+      return res.send(`<!doctype html><html lang="en"><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Open your card · Phirse</title><link rel="stylesheet" href="/css/style.css">
+        <main><h1>${esc(shop.name)}</h1><form method="post">
+        <input type="hidden" name="proof" value="${until}.${proof(nonce,until)}">
+        <button class="pill" type="submit">Open my loyalty card</button></form></main>
+        ${manual?'':'<script src="/js/join.js" defer></script>'}</html>`)
+    }
+    if(req.method==='POST'){
+      const nonce=req.cookies[challenge],value=req.body?.proof,site=req.get('Sec-Fetch-Site')
+      if(!nonce||typeof value!=='string'||!/^\d{13}\.[\w-]{43}$/.test(value)||
+        Object.keys(req.body).length!==1||(site&&site!=='same-origin')||req.get('origin')!==base)
+        return res.sendStatus(403)
+      const [until,mac]=value.split('.')
+      if(Number(until)<=now||!equal(proof(nonce,until),mac))return res.sendStatus(403)
+    }
     if(fresh){
       const id=newId()
       const issued=await db.tx(async q=>{
         const s=await q.one('SELECT * FROM shops WHERE id=?'+lock(db),[slug])
-        if(lifecycle(s).blocked)return false
+        if(!s||lifecycle(s).blocked)return false
+        const once=digest('joined:'+req.cookies[challenge])
+        if(!await q.one('INSERT INTO rate_buckets(bucket,hits,expires) VALUES(?,1,?) ON CONFLICT DO NOTHING RETURNING hits',[once,now+180000]))return null
         const rules=JSON.parse(s.rules||'{}')
         await q.all('INSERT INTO cards(id,shop_id,updated_at,stamps,valid_until) VALUES (?,?,?,?,?)',
           [id,slug,Date.now(),rules.welcome||0,rules.welcome?deadline(rules.stampDays):null])
         return true
       })
+      if(issued===null)return res.status(409).send('This request was already processed. Reopen the café link.')
       if(!issued)return res.status(403).send('New cards are paused. You can still redeem earned rewards using your saved card.')
       token=sign(id)
       res.cookie(name,token,{...cookie,sameSite:'lax',maxAge:365*86400000})
@@ -121,7 +152,7 @@ export function customer(app,db,w,apple) {
     if(flow==='pass')return res.redirect('/pass/'+token+'.pkpass')
     if(flow==='web')return res.redirect('/c/'+token)
     res.send(page(landing,await snapshot(db,token),token).replace('<body ', '<body data-entry="'+flow+'" '))
-  })
+  }
   app.get('/api/landing/:slug',async(req,res)=>{
     const token=req.cookies['card_'+req.params.slug]
     const data=await snapshot(db,token)

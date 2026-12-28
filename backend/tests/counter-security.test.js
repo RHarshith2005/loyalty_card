@@ -47,3 +47,18 @@ test('counter requires CSRF and rejects another origin',async t=>{
   assert.equal((await call('/api/logout',{},cookie)).status,403)
   assert.equal((await call('/api/logout',{},cookie,{...csrf,Origin:'https://elsewhere.invalid'})).status,403)
 })
+
+test('opening a QR is read-only and issuance needs a one-time same-site challenge',async t=>{
+  const {call,db}=await counter(t)
+  const page=await call('/s/noor-cafe')
+  assert.equal((await db.one('SELECT count(*) AS n FROM cards')).n,0)
+  const nonce=page.headers.get('set-cookie').split(';')[0]
+  const proof=(await page.text()).match(/name="proof" value="([^"]+)"/)[1]
+  const join=origin=>fetch(page.url,{method:'POST',redirect:'manual',headers:{cookie:nonce,origin},
+    body:new URLSearchParams({proof})})
+  const {base}=await import('../src/config.js')
+  assert.equal((await join('https://unrelated.invalid')).status,403)
+  assert.equal((await join(base)).status,200)
+  assert.equal((await join(base)).status,409)
+  assert.equal((await db.one('SELECT count(*) AS n FROM cards')).n,1)
+})

@@ -60,6 +60,10 @@ export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseA
   app.use('/api',limiter({skip:req=>req.method==='GET'&&req.path.startsWith('/card/'),...sharedStore(db,'api'),limit:180,windowMs:60000,message:{error:'Please wait a minute.'}}))
   app.use('/api/card',limiter({...sharedStore(db,'balance'),limit:1200,windowMs:60000}))
   app.use((req,res,next)=>{
+    if(req.method==='POST'&&/^\/s\/[^/]+\/?$/i.test(req.path)&&req.is('application/x-www-form-urlencoded')){
+      res.set('Cache-Control','private, no-store')
+      return express.urlencoded({extended:false,limit:512,parameterLimit:1})(req,res,next)
+    }
     if(req.method==='POST'&&!req.is('application/json'))return res.sendStatus(415)
     res.set('Cache-Control','private, no-store')
     next()
