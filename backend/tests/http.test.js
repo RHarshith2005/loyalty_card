@@ -1,3 +1,4 @@
+import {visitCard} from './browser.js'
 import {randomBytes,randomUUID} from 'node:crypto'
 import {digest} from '../src/auth/tokens.js'
 import {otp} from '../src/auth/identity.js'
@@ -23,11 +24,11 @@ async function setup(t){
   const admin=randomBytes(32).toString('hex')
   await db.all("INSERT INTO sessions(sid,role,expires) VALUES(?,'hq',?)",[digest(admin),Date.now()+60000])
   const headers=secret=>secret?{'X-Portal':secret===adminKey?'hq':'owner',cookie:secret===adminKey?'phirse_hq='+admin:secret,'X-CSRF':digest('csrf:'+(secret===adminKey?admin:secret.split('=')[1]))}:{}
-  const get=(path,cookie='')=>fetch(base+path,{headers:{cookie}})
+  const get=(path,cookie='')=>visitCard(base+path,{headers:{cookie}})
   const post=(path,body,cookie='',key='')=>fetch(base+'/api/'+path,{method:'POST',
-    headers:{'Content-Type':'application/json',cookie,...headers(key)},body:JSON.stringify(body)})
+    headers:{'Content-Type':'application/json',cookie,'Idempotency-Key':randomUUID(),...(cookie.startsWith('staff=')?{'X-CSRF':digest('counter-csrf:'+cookie.slice(6))}:{}),...headers(key)},body:JSON.stringify(body)})
   const login=pin=>post('login',{shop:'noor-cafe',pin})
-  return {get,post,db,login,base,hqGet:path=>fetch(base+path,{headers:headers(adminKey)})}
+  return {get,post,db,login,base,hqGet:path=>visitCard(base+path,{headers:headers(adminKey)})}
 }
 const cookie=r=>r.headers.get('set-cookie').split(';')[0]
 test('visual QR uses the public join URL, protects fixed modules and preserves the original PNG',async t=>{
@@ -42,7 +43,7 @@ test('visual QR uses the public join URL, protects fixed modules and preserves t
 })
 test('counter QR opens a web card directly, remembers it and separates new mobile browsers',async t=>{
   const {base,db,get}=await setup(t)
-  const scan=(device,cookie='')=>fetch(base+'/s/noor-cafe?web=1',
+  const scan=(device,cookie='')=>visitCard(base+'/s/noor-cafe?web=1',
     {redirect:'manual',headers:{'user-agent':device,cookie}})
   const android=await scan('Mozilla/5.0 (Linux; Android 15) Mobile')
   const path=android.headers.get('location')
@@ -142,7 +143,7 @@ test('operator issues isolated shop access, owner controls the permanent tag and
   assert.equal((await post('staff/theme',{theme:'rose'},staff)).status,200)
   const root=await get("/health")
   const join=new URL('/s/noor-cafe',root.url)
-  const web=await fetch(join,{redirect:'manual'})
+  const web=await visitCard(join,{redirect:'manual'})
   assert.equal(web.status,302)
   const link=web.headers.get('location')
   const token=link.split('/').pop()
@@ -180,7 +181,7 @@ test('staff shortcut is shop-scoped, PIN guarded, reusable for one shift and loc
   const unlock=await login('4321')
   const staff=cookie(unlock)
   assert.equal((await unlock.json()).scanner,manifest.start_url)
-  assert.match(unlock.headers.get('set-cookie'),/Max-Age=43200/)
+  assert.match(unlock.headers.get('set-cookie'),/Max-Age=28800/)
   const reopened=await get(path+'pin',staff)
   assert.equal(new URL(reopened.url).pathname,manifest.start_url)
   assert.match(await reopened.text(),/id="camera"/)
@@ -338,7 +339,7 @@ test('Google Wallet saves from a web card preserve the card during outages and c
   const server=app.listen(0,'127.0.0.1')
   await once(server,'listening')
   t.after(()=>{server.closeAllConnections();server.close();db.close()})
-  const get=(path,headers={})=>fetch('http://127.0.0.1:'+server.address().port+path,{redirect:'manual',headers})
+  const get=(path,headers={})=>visitCard('http://127.0.0.1:'+server.address().port+path,{redirect:'manual',headers})
   const first=await get('/s/noor-cafe',{'user-agent':'Android'})
   const path=first.headers.get('location').split('?')[0]
   assert.ok(path.startsWith('/c/'))
@@ -362,7 +363,7 @@ test('Android joins route to ready Google Wallet only, manual entry remains sele
   const server=app.listen(0,'127.0.0.1')
   await once(server,'listening')
   t.after(()=>{server.closeAllConnections();server.close();db.close()})
-  const visit=(query='')=>fetch('http://127.0.0.1:'+server.address().port+'/s/noor-cafe'+query,{redirect:'manual',headers:{'user-agent':'Android'}})
+  const visit=(query='')=>visitCard('http://127.0.0.1:'+server.address().port+'/s/noor-cafe'+query,{redirect:'manual',headers:{'user-agent':'Android'}})
   assert.equal((await visit()).headers.get('location'),'https://pay.google.com/test')
   assert.equal((await visit('?manual=1')).status,200)
   await db.all("INSERT INTO wallet_jobs(job) VALUES('shop:noor-cafe')")
@@ -440,7 +441,10 @@ test('new programs enforce welcome, spend, inactivity, expiry and one-time redem
   await db.all("UPDATE cards SET valid_until=? WHERE shop_id='oak'",[Date.now()-1])
   assert.equal((await read()).stamps,0)
   assert.equal((await post('redeem',{token},session)).status,409)
-  for(let i=0;i<3;i++)assert.equal((await stamp(100)).status,200)
+  for(let i=0;i<3;i++){
+    await new Promise(resolve=>setTimeout(resolve,2050))
+    assert.equal((await stamp(100)).status,200)
+  }
   assert.equal((await post('redeem',{token},session)).status,200)
   assert.equal((await stamp(100)).status,409)
 })
@@ -455,4 +459,18 @@ test('frontend assets keep their URLs and private project files stay outside the
     '/frontend/views/admin.html','/views/admin.html','/package.json','/server.js']){
     assert.equal((await get(path)).status,404,path)
   }
+})
+
+test('studio drafts and templates only persist validated raster images',async t=>{
+  const {post,hqGet}=await setup(t)
+  const save=(payload,kind='draft')=>post('studio',{name:'Fixture',kind,payload},'',adminKey)
+  const fake='data:image/png;base64,'+Buffer.from('<svg/>').toString('base64')
+  assert.equal((await save({logo:fake})).status,400)
+  assert.equal((await save({artwork:fake},'template')).status,400)
+  const sharp=(await import('sharp')).default
+  const png=await sharp({create:{width:10,height:10,channels:3,background:'#abc'}}).png().toBuffer()
+  const art='data:image/png;base64,'+png.toString('base64')
+  assert.equal((await save({logo:art.replace('png','jpeg')})).status,400)
+  const {id}=await (await save({artwork:art})).json()
+  assert.match((await (await hqGet('/api/studio/'+id)).json()).payload.artwork,/^data:image\/webp;base64,/)
 })

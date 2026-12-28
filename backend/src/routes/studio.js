@@ -33,11 +33,29 @@ export const rules=z.object({
   stampDays:days,rewardDays:days,repeat:z.boolean()
 }).strict().partial()
 export const artwork=z.string().max(570000).nullable()
+async function raster(data,max){
+  const [prefix,encoded,extra]=data.split(',')
+  const mime=/^data:image\/(png|jpeg|webp);base64$/.exec(prefix)?.[1]
+  if(!mime||!encoded||extra!==undefined)return null
+  const bytes=Buffer.from(encoded,'base64')
+  if(bytes.length>max||bytes.toString('base64')!==encoded)return null
+  const image=sharp(bytes,{limitInputPixels:16000000,failOn:'warning'})
+  const meta=await image.metadata()
+  if(meta.format!==mime||(meta.pages||1)!==1||meta.width>8192||meta.height>8192)return null
+  return image
+}
+export async function decodeLogo(data) {
+  try {
+    const src=await raster(data,1048576)
+    if(!src)return null
+    const image=await src.rotate().resize(466,466,{fit:'contain',background:'#ffffff00'}).extend({top:97,left:97,bottom:97,right:97,background:'#ffffff00'}).png().toBuffer()
+    return 'data:image/png;base64,'+image.toString('base64')
+  } catch {return null}
+}
 export async function decodeArt(data){
-  if(!/^data:image\/(png|jpeg|webp);base64,/.test(data))return null
   try{
-    const image=sharp(Buffer.from(data.split(',')[1],'base64'),{limitInputPixels:16000000})
-    if(!['png','jpeg','webp'].includes((await image.metadata()).format))return null
+    const image=await raster(data,409600)
+    if(!image)return null
     const result=await image.rotate().resize(1160,732).webp({quality:80}).toBuffer()
     if(result.length>409600)return null
     return 'data:image/webp;base64,'+result.toString('base64')
@@ -59,6 +77,11 @@ export function studio(app,db,form){
     const {id,kind,name,payload}=z.object({id:z.uuid().optional(),kind:z.enum(['draft','template']),
       name:short.min(1),payload:z.unknown()}).strict().parse(req.body)
     const item=(kind==='draft'?draft:template).parse(payload)
+    for(const [name,decode] of [['artwork',decodeArt],['logo',decodeLogo]]){
+      if(!item[name])continue
+      item[name]=await decode(item[name])
+      if(!item[name])return res.status(400).json({error:'Choose a valid PNG, JPEG or WebP image.'})
+    }
     const key=id||randomUUID()
     const data=JSON.stringify(item)
     const saved=id?await db.one('UPDATE studio SET payload=?,name=?,at=? WHERE id=? AND kind=? RETURNING id',[data,name,Date.now(),id,kind]):

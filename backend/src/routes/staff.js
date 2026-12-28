@@ -1,3 +1,4 @@
+import {slug} from './slug.js'
 import {pinIndex} from './team.js'
 import {remember,admit} from '../auth/pin-limit.js'
 import {sharedStore} from '../auth/limits.js'
@@ -14,7 +15,7 @@ import qr from 'qrcode'
 import sharp from 'sharp'
 import {base} from '../config.js'
 import {esc,themes} from '../../../frontend/public/js/theme.js'
-import {digest} from '../auth/tokens.js'
+import {digest,newId} from '../auth/tokens.js'
 const pinPage=readFileSync(new URL('../../../frontend/views/staff.html',import.meta.url),'utf8')
 const scanPage=readFileSync(new URL('../../../frontend/views/scanner.html',import.meta.url),'utf8')
 const install=readFileSync(new URL('../../../frontend/views/install.html',import.meta.url),'utf8')
@@ -33,7 +34,7 @@ function staffPage(res,html,shop){
   res.set('X-Robots-Tag','noindex, nofollow').send(content)
 }
 import {session} from './api.js'
-export const slug=z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(48)
+export {slug} from './slug.js'
 export const pin=z.string().regex(/^\d{4,8}$/)
 export function staff(app,db) {
   app.get('/staff',async(req,res)=>{
@@ -85,7 +86,7 @@ export function staff(app,db) {
     const s=await session(req,db)
     if(!s)return res.status(401).json({error:'Open your café scanner link.'})
     const {total}=await db.one("SELECT count(*) AS total FROM stamp_log WHERE shop_id=? AND action='stamp' AND undone=0 AND at>=?",[s.id,today()])
-    res.json({id:s.id,name:s.name,cashier:s.cashier?.name,expiresAt:jwt.decode(req.cookies.staff).exp*1000,theme:s.theme,staff_style:!!s.staff_style,total:Number(total)})
+    res.json({csrf:digest('counter-csrf:'+req.cookies.staff),id:s.id,name:s.name,cashier:s.cashier?.name,expiresAt:jwt.decode(req.cookies.staff).exp*1000,theme:s.theme,staff_style:!!s.staff_style,total:Number(total)})
   })
   const attempts=limit({...sharedStore(db,'pin'),windowMs:900000,limit:5,skipSuccessfulRequests:true,
     keyGenerator:req=>[ipKeyGenerator(req.ip),req.body.shop].join('/'),
@@ -100,10 +101,15 @@ export function staff(app,db) {
     // The local seed PIN is public. Never accept it on the hosted pilot.
     const demoPin=production&&s?.id==='noor-cafe'&&!person&&req.body.pin==='4321'
     if(!s||demoPin||(!person&&!s.shared_enabled)||!await bcrypt.compare(req.body.pin,person?.pin_hash||s.pin_hash))return res.status(401).json({error:'Incorrect PIN'})
-    const token=jwt.sign({shop:s.id,cashier:person?.id,revision:s.shared_revision,pin:digest(person?.pin_hash||s.pin_hash)},signing,{audience:'staff',expiresIn:'12h'})
-    res.cookie('staff',token,{...cookie,maxAge:43200000})
+    const token=jwt.sign({jti:newId(),shop:s.id,cashier:person?.id,revision:s.shared_revision,pin:digest(person?.pin_hash||s.pin_hash)},signing,{audience:'staff',expiresIn:'8h'})
+    await db.all('INSERT INTO sessions(sid,role,shop_id,expires) VALUES(?,?,?,?)',
+      [digest('staff:'+token),'staff',s.id,Date.now()+28800000])
+    res.cookie('staff',token,{...cookie,maxAge:28800000})
     remember(res,s)
     res.json({ok:true,scanner:staffRoot(s.id)+'scan'})
   })
-  app.post('/api/logout',(req,res)=>res.clearCookie('staff',cookie).json({ok:true}))
+  app.post('/api/logout',async(req,res)=>{
+    if(req.cookies.staff)await db.all("DELETE FROM sessions WHERE sid=? AND role='staff'",[digest('staff:'+req.cookies.staff)])
+    res.clearCookie('staff',cookie).json({ok:true})
+  })
 }

@@ -2,7 +2,7 @@
 
 Phirse lets one provider run loyalty programs for many businesses. Each café, salon or shop gets its own branded card, reward rules, customer link and staff scanner. A customer scans a QR code, collects stamps and redeems a reward without entering a phone number or installing an app.
 
-**Start here** · [Page map](#page-map) · [Local setup](#local-setup) · [Try a checkout](#try-a-checkout) · [Code map](#code-map)
+**Start here** · [Firebase and security checklist](backend/docs/Security.md) · [Page map](#page-map) · [Local setup](#local-setup) · [Try a checkout](#try-a-checkout) · [Code map](#code-map)
 
 **Just want a preview?** Open [frontend/public/demo.html](frontend/public/demo.html) in a browser from the downloaded folder. Select **Add a stamp** eight times, redeem the reward, then try **Reset**. This practice card runs offline and saves no visits.
 
@@ -12,9 +12,9 @@ All businesses use the same page templates. The `slug` is the business ID in a l
 
 | Page | Path | Who uses it and why |
 | --- | --- | --- |
-| Home | `/` | Visitors see how the program works, review pricing, try the demo or go to café sign-in. |
+| Home | `/` | Visitors see how the program works, review pricing or go to café sign-in. |
 | Business directory | `/businesses` | Visitors see the name, address and offer of each eligible business that opts in. **Join** opens its customer page. |
-| Practice card | `/demo.html` | Anyone can try stamps, redemption and card themes with simulated data. |
+| Practice card | `/demo.html` | Local and preview builds only. Anyone can try stamps, redemption and card themes with simulated data. |
 | Provider HQ | `/hq` | The provider adds businesses, searches by name or status, checks analytics and renewals, and records UPI or cash payments. |
 | Owner studio | `/admin` | An invited owner manages one business, including card design, rewards, staff, counter setup and billing. **Home** shows 7-day and 30-day results and a CSV export. |
 | Staff sign-in | `/staff` or `/staff/:slug/pin` | A cashier enters the café ID at the general entry page or uses a direct staff link, then unlocks the scanner with a PIN. |
@@ -35,9 +35,35 @@ npm run hq
 npm start
 ```
 
-Run `npm run hq` **once on a new installation**. It creates a provider password and single-use recovery codes in `backend/data/provider/private.txt`. Scan `backend/data/provider/authenticator.png` with your authenticator app. Keep the entire folder private. Sign in at [Provider HQ](http://127.0.0.1:3000/hq) with the password and a current authenticator code or one recovery code.
+For local passwords, run `npm run hq` **once on a new installation**. It creates a provider password and single-use recovery codes in `backend/data/provider/private.txt`. Scan `backend/data/provider/authenticator.png` with your authenticator app. Keep the entire folder private. Sign in at [Provider HQ](http://127.0.0.1:3000/hq) with the password and a current authenticator code or one recovery code. Skip this command when using Clerk.
 
 On later runs, use `npm start` or double-click `Open-Phirse-HQ.cmd` on Windows. If PowerShell blocks `npm`, use `npm.cmd`. The links below use the default port **3000**. If your terminal reports a different port, use that port consistently in both tabs. Settings live in [backend/.env.example](backend/.env.example) and can be overridden in `backend/.env`.
+
+## Google sign-in with Firebase
+
+This project uses Firebase for Google sign-in at `/hq` and `/admin` when enabled. Supabase hosts PostgreSQL. Customers can join anonymously and cashiers use a PIN. Start with `npm run firebase:setup` and follow the [setup and release checklist](backend/docs/Security.md). The provider needs an approved Google account and a second factor.
+
+## Clerk sign-in (alternative)
+
+Clerk is optional for **Provider HQ** and **Café studio**. Staff still use their PIN, and shoppers can still open a loyalty card without an account. Switching sign-in providers leaves the PostgreSQL connection unchanged.
+
+1. Create a **Consumer** application in [Clerk](https://dashboard.clerk.com/). Enable two-step verification and enroll your provider account. Copy its user ID from **Users** and the publishable key from **API keys**.
+2. For development, put these values in `backend/.env.clerk.local`. Both `npm start` and the Windows HQ launcher load this optional file before `backend/.env`. Keep the local file out of Git. The server verifies signed Clerk session tokens using the instance's public signing keys. No secret key is needed.
+
+   ```dotenv
+   CLERK_ENABLED=true
+   CLERK_PUBLISHABLE_KEY=pk_test_REPLACE_ME
+   CLERK_HQ_USER_ID=
+   SUPABASE_AUTH_ENABLED=false
+   PORT=5180
+   PUBLIC_URL=http://localhost:5180
+   ```
+
+3. Replace the publishable key placeholder. Restart the server and open the exact origin in `PUBLIC_URL`, including the port. During local setup, sign in at `/hq` and select **Copy user ID**. Confirm that this is the intended provider account, set `CLERK_HQ_USER_ID` to that ID and restart. HQ stays locked until the ID is set. Enroll in two-step verification from the account menu, then sign out and sign back in.
+4. Send each owner their private invite from HQ. They sign in or create a Clerk account, confirm the link, and use the café ID at `/admin` on later visits. A new account alone grants no access. Reissuing an invite clears the existing link and revokes that café's owner sessions.
+5. For production, configure the Clerk production domain and set the live publishable key, production provider user ID and exact HTTPS origin on Vercel. Test HQ, owner access, sign-out and staff checkout before distributing invitations. Development keys are rejected in production.
+
+Changing provider modes invalidates access to sessions from the other mode. Existing password or Supabase owners must receive new invites to link Clerk. Keep the previous configuration for rollback. Disable `CLERK_ENABLED` to restore that mode and reissue invitations for accounts already relinked. Never put an invite or a secret key in Git.
 
 ## Try a checkout
 

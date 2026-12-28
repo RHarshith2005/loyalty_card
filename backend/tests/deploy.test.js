@@ -52,7 +52,8 @@ test('live environment runs with polling and a protected, awaited cron endpoint'
     assert.equal(demoLogin.status,401)
     assert.equal((await get(cron)).status,401)
     assert.equal((await get(cron,{authorization:'Bearer '+cronKey})).status,200)
-    const link=(await get('/s/noor-cafe?web=1')).headers.get('location')
+    const {visitCard}=await import('./backend/tests/browser.js')
+    const link=(await visitCard('http://127.0.0.1:'+server.address().port+'/s/noor-cafe?web=1',{redirect:'manual'})).headers.get('location')
     assert.equal((await (await get('/api/card/'+link.slice(3))).json()).poll,true)
     assert.equal((await get(link+'/events')).status,204)
     server.close()
@@ -77,4 +78,11 @@ test('separate server instances share a rate bucket without persisting raw keys'
   assert.equal((await b.increment('client')).totalHits,1)
   await a.resetKey('client')
   assert.equal((await db.all('SELECT * FROM rate_buckets')).length,0)
+})
+
+test('Vercel commands fit platform limits and run the explicit dependency audit',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const config=JSON.parse(readFileSync(new URL('../../vercel.json',import.meta.url),'utf8'))
+  assert.ok(config.installCommand.length<=256)
+  assert.match(config.buildCommand,/npm audit --audit-level=high/)
 })

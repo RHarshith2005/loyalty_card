@@ -5,12 +5,13 @@ const overlay=$('#overlay'),shopId=document.body.dataset.shop
 const unlock=()=>location.replace('/staff/'+shopId+'/pin')
 let lastSeen=0
 let scanner,session,last='',time=0,busy=false
-async function post(path,body={}) {
-  const response=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+async function post(path,body={},key=crypto.randomUUID()) {
+  const headers={'Content-Type':'application/json','X-CSRF':session.csrf,'Idempotency-Key':key}
+  const response=await fetch('/api/'+path,{method:'POST',headers,body:JSON.stringify(body)})
   if(path==='logout'&&!response.ok)throw Error('Sign-out failed')
   if(response.status===401){unlock();throw Error('Session ended')}
   const result=await response.json()
-  if(result.sync)fetch('/api/staff/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',keepalive:true}).catch(()=>{})
+  if(result.sync)fetch('/api/staff/sync',{method:'POST',headers,body:'{}',keepalive:true}).catch(()=>{})
   return result
 }
 $('#logout').onclick=async()=>{
@@ -36,11 +37,12 @@ async function scan(token){
   busy=true
   try{
     const body={token:token.slice(0,201)}
-    let r=await post('stamp',body)
+    const key=crypto.randomUUID()
+    let r=await post('stamp',body,key)
     if(r.minimum){
       const amount=prompt('Enter purchase in ₹ (minimum ₹'+r.minimum+')')
       if(amount===null)return reset()
-      r=await post('stamp',{...body,amount:Number(amount)||0})
+      r=await post('stamp',{...body,amount:Number(amount)||0},key)
     }
     if(r.error&&!r.ready){
       sound('error')
@@ -66,10 +68,11 @@ function show(r,token){
   staffMotion(overlay)
   if(!r.ready){setTimeout(reset,1600);return}
   $('#cancel').onclick=reset
+  const redemption=crypto.randomUUID()
   $('#redeem').onclick=async()=>{
     $('#redeem').disabled=$('#cancel').disabled=true
     try{
-      const result=await post('redeem',{token})
+      const result=await post('redeem',{token},redemption)
       if(result.error)$('#detail').textContent=result.error
       else{
         allowUndo(null)
