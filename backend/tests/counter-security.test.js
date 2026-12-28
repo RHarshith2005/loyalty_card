@@ -31,3 +31,19 @@ test('staff logout revokes just that session across devices',async t=>{
   assert.equal((await call('/api/staff',null,second)).status,200)
   assert.equal((await db.one("SELECT count(*) AS n FROM sessions WHERE role='staff'")).n,1)
 })
+
+test('one purchase is counted once across concurrent retries, even without cooldown',async t=>{
+  const {db,call,cookie,csrf}=await counter(t)
+  const id=newId()
+  await db.all("INSERT INTO cards(id,shop_id) VALUES(?,'noor-cafe')",[id])
+  await db.all('UPDATE shops SET cooldown_minutes=0')
+  const headers={...csrf,'Idempotency-Key':randomUUID()}
+  const scan=()=>call('/api/stamp',{token:sign(id)},cookie,headers)
+  assert.deepEqual((await Promise.all([scan(),scan()])).map(r=>r.status).sort(),[200,409])
+  assert.equal((await db.one('SELECT stamps FROM cards WHERE id=?',[id])).stamps,1)
+})
+test('counter requires CSRF and rejects another origin',async t=>{
+  const {call,cookie,csrf}=await counter(t)
+  assert.equal((await call('/api/logout',{},cookie)).status,403)
+  assert.equal((await call('/api/logout',{},cookie,{...csrf,Origin:'https://elsewhere.invalid'})).status,403)
+})

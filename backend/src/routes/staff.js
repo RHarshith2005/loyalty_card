@@ -85,7 +85,7 @@ export function staff(app,db) {
     const s=await session(req,db)
     if(!s)return res.status(401).json({error:'Open your café scanner link.'})
     const {total}=await db.one("SELECT count(*) AS total FROM stamp_log WHERE shop_id=? AND action='stamp' AND undone=0 AND at>=?",[s.id,today()])
-    res.json({id:s.id,name:s.name,cashier:s.cashier?.name,expiresAt:jwt.decode(req.cookies.staff).exp*1000,theme:s.theme,staff_style:!!s.staff_style,total:Number(total)})
+    res.json({csrf:digest('counter-csrf:'+req.cookies.staff),id:s.id,name:s.name,cashier:s.cashier?.name,expiresAt:jwt.decode(req.cookies.staff).exp*1000,theme:s.theme,staff_style:!!s.staff_style,total:Number(total)})
   })
   const attempts=limit({...sharedStore(db,'pin'),windowMs:900000,limit:5,skipSuccessfulRequests:true,
     keyGenerator:req=>[ipKeyGenerator(req.ip),req.body.shop].join('/'),

@@ -25,7 +25,7 @@ async function setup(t){
   const headers=secret=>secret?{'X-Portal':secret===adminKey?'hq':'owner',cookie:secret===adminKey?'phirse_hq='+admin:secret,'X-CSRF':digest('csrf:'+(secret===adminKey?admin:secret.split('=')[1]))}:{}
   const get=(path,cookie='')=>fetch(base+path,{headers:{cookie}})
   const post=(path,body,cookie='',key='')=>fetch(base+'/api/'+path,{method:'POST',
-    headers:{'Content-Type':'application/json',cookie,...headers(key)},body:JSON.stringify(body)})
+    headers:{'Content-Type':'application/json',cookie,'Idempotency-Key':randomUUID(),...(cookie.startsWith('staff=')?{'X-CSRF':digest('counter-csrf:'+cookie.slice(6))}:{}),...headers(key)},body:JSON.stringify(body)})
   const login=pin=>post('login',{shop:'noor-cafe',pin})
   return {get,post,db,login,base,hqGet:path=>fetch(base+path,{headers:headers(adminKey)})}
 }
@@ -440,7 +440,10 @@ test('new programs enforce welcome, spend, inactivity, expiry and one-time redem
   await db.all("UPDATE cards SET valid_until=? WHERE shop_id='oak'",[Date.now()-1])
   assert.equal((await read()).stamps,0)
   assert.equal((await post('redeem',{token},session)).status,409)
-  for(let i=0;i<3;i++)assert.equal((await stamp(100)).status,200)
+  for(let i=0;i<3;i++){
+    await new Promise(resolve=>setTimeout(resolve,2050))
+    assert.equal((await stamp(100)).status,200)
+  }
   assert.equal((await post('redeem',{token},session)).status,200)
   assert.equal((await stamp(100)).status,409)
 })

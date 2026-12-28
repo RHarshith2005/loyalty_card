@@ -19,7 +19,7 @@ import cookieParser from 'cookie-parser'
 import {rateLimit as limiter} from 'express-rate-limit'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {sharedStore} from './auth/limits.js'
-import {equal} from './auth/tokens.js'
+import {equal,digest} from './auth/tokens.js'
 import {session} from './routes/api.js'
 import {base,production,port,secure,serverless,demoOnly,cronKey} from './config.js'
 import {openDB} from './database/db.js'
@@ -44,6 +44,17 @@ export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseA
   app.use(express.static(publicDir,{index:false}))
   if(!production)app.get('/qr-studio',(_,res)=>res.sendFile('qr-preview.html',{root:viewsDir}))
   app.use(cookieParser())
+  app.use('/api',(req,res,next)=>{
+    if(req.method==='POST'){
+      const site=req.get('Sec-Fetch-Site'),origin=req.get('Origin')
+      if((site&&!['same-origin','none'].includes(site))||(origin&&origin!==base))return res.sendStatus(403)
+    }
+    next()
+  })
+  app.use(['/api/staff','/api/logout','/api/stamp','/api/redeem','/api/undo','/api/resolve-code'],(req,res,next)=>{
+    if(req.method==='POST'&&req.cookies.staff&&!equal(req.get('X-CSRF')||'',digest('counter-csrf:'+req.cookies.staff)))return res.sendStatus(403)
+    next()
+  })
   app.use('/api',limiter({skip:req=>req.method==='GET'&&req.path.startsWith('/card/'),...sharedStore(db,'api'),limit:180,windowMs:60000,message:{error:'Please wait a minute.'}}))
   app.use('/api/card',limiter({...sharedStore(db,'balance'),limit:1200,windowMs:60000}))
   app.use((req,res,next)=>{
@@ -72,7 +83,7 @@ export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseA
     if(Number(failed.total))await alertOperator('Wallet updates pending after retry')
     res.json({ok:true})
   })
-  app.post('/api/staff/sync',async(req,res)=>{
+  app.post('/api/staff/sync',limiter({...sharedStore(db,'staff-sync'),limit:40,windowMs:60000}),async(req,res)=>{
     if(!await session(req,db))return res.sendStatus(401)
     await drain()
     res.status(204).end()
