@@ -1,6 +1,5 @@
 import fs from 'node:fs'
-import {supabaseAuth} from '../src/auth/supabase.js'
-import {clerkAuth} from '../src/auth/clerk.js'
+import {validateProduction} from '../src/auth/production.js'
 import {createRequire} from 'node:module'
 const require=createRequire(import.meta.url)
 let failed=false
@@ -17,14 +16,10 @@ check(/^postgres(ql)?:\/\//.test(env.DATABASE_URL||env.POSTGRES_URL||''),'Postgr
 check(/^https:\/\/[^/?#]+\/?$/.test(env.PUBLIC_URL||''),'Stable HTTPS origin')
 const keys=['QR_SIGNING_SECRET','CRON_SECRET','ADMIN_KEY'].map(k=>env[k]||'')
 check(keys.every(k=>k.length>=32)&&new Set(keys).size===3,'Independent platform secrets')
-if(clerkAuth(env,fetch,env.PUBLIC_URL?.replace(/\/$/,''))){
-  check(!supabaseAuth(env),'Clerk is the only portal identity provider')
-}else{
-  if(supabaseAuth(env))check(true,'Supabase portal configuration')
-  else check(/^\$2[aby]\$\d\d\$.{53}$/.test(env.HQ_PASSWORD_HASH||''),'Password hash')
-  check(/^[\da-f]{40}$/i.test(env.HQ_TOTP_HEX||''),'Authenticator seed')
-  check(env.HQ_RECOVERY_HASHES?.split(',').length===8,'Recovery hashes')
-}
+try{
+  validateProduction(env,env.PUBLIC_URL?.replace(/\/$/,''),env.DATABASE_URL||env.POSTGRES_URL)
+  check(true,'Live database, identity provider, second factor and wallet settings')
+}catch{check(false,'Live database, identity provider, second factor and wallet settings')}
 check(env.DEMO_ONLY!=='true','Live mode')
 check(/^https:\/\//.test(env.ALERT_WEBHOOK_URL||''),'Operator alert destination')
 check(/^\+?[1-9]\d{7,14}$/.test(env.WHATSAPP_NUMBER||''),'WhatsApp contact')

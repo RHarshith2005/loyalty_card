@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "npm ci && curl -fsS --retry 3 https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt -o backend/src/database/supabase-ca.crt && openssl x509 -in backend/src/database/supabase-ca.crt -noout -checkend 0",
+  "installCommand": "npm ci && npm audit --audit-level=high && curl -fsS --retry 3 https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt -o backend/src/database/supabase-ca.crt && openssl x509 -in backend/src/database/supabase-ca.crt -noout -checkend 0",
   "buildCommand": "npm run build",
   "regions": [
     "bom1"
