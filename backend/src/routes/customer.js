@@ -1,4 +1,5 @@
 import {effective,deadline} from '../loyalty/program.js'
+import {clerkPage} from '../auth/clerk.js'
 import {lock,lifecycle} from '../loyalty/business.js'
 import {readFileSync,existsSync} from 'node:fs'
 import {sharedStore} from '../auth/limits.js'
@@ -14,7 +15,9 @@ import {cookie} from '../config.js'
 import {render} from '../render.js'
 const preview=readFileSync(new URL('../../../frontend/views/preview.html',import.meta.url),'utf8')
 const templates={admin:readFileSync(new URL('../../../frontend/views/admin.html',import.meta.url),'utf8'),login:readFileSync(new URL('../../../frontend/views/login.html',import.meta.url),'utf8')}
-export const view=(res,name,remote=false)=>res.send(remote?templates[name].replace('<body>','<body data-supabase>'):templates[name])
+export const view=(res,name,remote=false)=>res.app.locals.clerk&&name==='admin'
+  ?clerkPage(res,templates.admin,res.app.locals.clerk)
+  :res.send(remote?templates[name].replace('<body>','<body data-supabase>'):templates[name])
 export async function snapshot(db,token) {
   const id=verify(token)
   if(!id)return

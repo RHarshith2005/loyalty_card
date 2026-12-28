@@ -14,7 +14,7 @@
     "preflight": "node backend/scripts/preflight.js",
     "restore-check": "node backend/scripts/restore-check.js",
     "hq": "node backend/scripts/hq.js",
-    "start": "node backend/src/server.js",
+    "start": "node --env-file-if-exists=backend/.env.clerk.local backend/src/server.js",
     "test": "node --test \"backend/tests/*.test.js\"",
     "button": "node frontend/scripts/button.js",
     "secrets": "node backend/scripts/secrets.js",

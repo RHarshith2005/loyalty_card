@@ -81,7 +81,7 @@ export function admin(app,db,w,apple){
   app.get('/api/admin',async(req,res)=>{
     const scope=req.operator?[]:[req.owned]
     const start=new Date(Date.parse(today())-29*86400000).toISOString()
-    const shops=await db.all(`SELECT id,name,address,shared_enabled,plan,cycle,monthly,design,rules,artwork IS NOT NULL AS has_art,${req.operator?'profile,':''}setup,trial_end,paid_until,grace,manual,${app.locals.supabase?'supabase_owner':'password_hash'} IS NOT NULL AS registered,entry_mode,staff_style,owner_hash IS NOT NULL AS has_owner,accent_word,goal,theme,reward_text,lat,lng,cooldown_minutes,revision,
+    const shops=await db.all(`SELECT id,name,address,shared_enabled,plan,cycle,monthly,design,rules,artwork IS NOT NULL AS has_art,${req.operator?'profile,':''}setup,trial_end,paid_until,grace,manual,${app.locals.supabase||app.locals.clerk?'supabase_owner':'password_hash'} IS NOT NULL AS registered,entry_mode,staff_style,owner_hash IS NOT NULL AS has_owner,accent_word,goal,theme,reward_text,lat,lng,cooldown_minutes,revision,
       logo_url IS NOT NULL AS has_logo,
       (SELECT count(*) FROM stamp_log WHERE shop_id=s.id AND action='stamp' AND undone=0 AND at>=?) AS visits,
       (SELECT count(*) FROM stamp_log WHERE shop_id=s.id AND action='redeem' AND at>=?) AS recent_rewards,

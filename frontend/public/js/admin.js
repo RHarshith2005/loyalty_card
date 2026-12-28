@@ -9,6 +9,8 @@ const $=s=>document.querySelector(s)
 const editor=$('#editor'),mount=$('#mount'),fields=editor.elements
 const provider=location.pathname==='/hq',role=provider?'hq':'owner'
 const remote=document.body.hasAttribute('data-supabase')
+const useClerk=!!document.body.dataset.clerk
+let clerkPortal
 let current=null,settings,logo=null,timer,step=0
 const invite=new URLSearchParams(location.hash.slice(1)).get('invite')
 if(invite)history.replaceState({},'',location.pathname)
@@ -20,17 +22,20 @@ function say(t){
   timer=setTimeout(()=>$('#message').textContent='',7000)
 }
 async function api(path,body){
-  const res=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'X-Portal':role,'X-CSRF':settings?.csrf||'','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
+  const headers={'X-Portal':role,'X-CSRF':settings?.csrf||'','Content-Type':'application/json'}
+  if(useClerk)headers.Authorization='Bearer '+await clerkPortal.token()
+  const res=await fetch('/api/'+path,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined})
   if(res.status===204)return {}
   const data=await res.json().catch(()=>({}))
   if(!res.ok){
     if(res.status===401&&!path.startsWith('auth/')){
       settings=null
       $('#studio').hidden=$('#exit').hidden=true
-      if(remote)location.replace(location.pathname)
+      if(useClerk)clerkPortal.expired()
+      else if(remote)location.replace(location.pathname)
       else auth.hidden=false
     }
-    throw Error(data.error||'Request failed. Please try again.')
+    throw Object.assign(Error(data.error||'Request failed. Please try again.'),{status:res.status})
   }
   return data
 }
@@ -156,7 +161,13 @@ async function load(){
   }
 }
 $('#filters').oninput=list
-$('#exit').onclick=async()=>{try{await api('signout',{});location.replace(location.pathname)}catch(e){say(e.message)}}
+$('#exit').onclick=async()=>{
+  try{
+    if(useClerk)return await clerkPortal.signOut()
+    await api('signout',{})
+    location.replace(location.pathname)
+  }catch(e){say(e.message)}
+}
 $('#refresh').onclick=()=>refresh().catch(e=>say(e.message))
 $('#add').onclick=()=>openShop(null)
 $('#back-list').onclick=()=>{
@@ -464,6 +475,20 @@ async function openShop(s,seed,id,active=0){
   scrollTo(0,0)
 }
 async function start(){
+  if(useClerk){
+    try{
+      const {portal}=await import('./clerk.js')
+      clerkPortal=portal({provider,invite,api,load:async()=>{
+        await load()
+        if(!provider)openShop(settings.shops[0])
+      }})
+      await clerkPortal.start()
+    }catch{
+      auth.hidden=false
+      auth.textContent='Sign-in is unavailable. Check your connection and reload this page.'
+    }
+    return
+  }
   if(remote){
     if(invite&&!provider)return location.replace('/admin?link=1#invite='+encodeURIComponent(invite))
     try{await load();if(!provider)openShop(settings.shops[0])}catch(e){say(e.message)}
