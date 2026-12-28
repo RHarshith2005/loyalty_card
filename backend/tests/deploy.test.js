@@ -79,3 +79,10 @@ test('separate server instances share a rate bucket without persisting raw keys'
   await a.resetKey('client')
   assert.equal((await db.all('SELECT * FROM rate_buckets')).length,0)
 })
+
+test('Vercel commands fit platform limits and run the explicit dependency audit',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const config=JSON.parse(readFileSync(new URL('../../vercel.json',import.meta.url),'utf8'))
+  assert.ok(config.installCommand.length<=256)
+  assert.match(config.buildCommand,/npm audit --audit-level=high/)
+})
