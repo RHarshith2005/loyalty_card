@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500">
+<rect width="500" height="500" fill="#ffe4ca"/>
+<path fill="#547147" d="M250 250Q192 23 0 0Q0 182 250 250Q58 244 0 498Q184 480 250 250Q311 459 500 500Q490 318 250 250Q415 234 500 0Q273 35 250 250"/>
+<g transform="translate(250 250)" fill="#e95e78">
+<ellipse id="p" cy="-127" rx="67" ry="121"/><use href="#p" transform="rotate(45)"/><use href="#p" transform="rotate(90)"/><use href="#p" transform="rotate(135)"/><use href="#p" transform="rotate(180)"/><use href="#p" transform="rotate(225)"/><use href="#p" transform="rotate(270)"/><use href="#p" transform="rotate(315)"/>
+<circle r="101" fill="#a91e51"/><circle r="79" fill="#ffc444"/><circle r="44" fill="#9f4020"/></g></svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500">
+<rect width="500" height="500" fill="#fae8b5"/>
+<g fill="#22634d"><path d="M230 151Q184-41 17 66Q58 200 230 151M236 131Q304-27 473 38Q378 211 236 131M356 350Q331 501 516 480Q478 340 356 350M145 349Q-20 304 16 486Q148 494 145 349"/></g>
+<circle cx="244" cy="283" r="185" fill="#fa7d16"/>
+<circle cx="244" cy="283" r="164" fill="#ffeed2"/>
+<g transform="translate(244 283) rotate(14)" fill="#fa6424">
+<path id="part" d="M-2-24Q-12-116-6-145Q50-156 100-113Q113-102 16-17Q0-3-2-24Z"/>
+<use href="#part" transform="rotate(45)" fill="#ff9e18"/><use href="#part" transform="rotate(90)"/>
+<use href="#part" transform="rotate(135)" fill="#ff9e18"/><use href="#part" transform="rotate(180)"/>
+<use href="#part" transform="rotate(225)" fill="#ff9e18"/><use href="#part" transform="rotate(270)"/>
+<use href="#part" transform="rotate(315)" fill="#ff9e18"/></g></svg>

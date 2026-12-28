@@ -1,4 +1,4 @@
-import {publicDir} from './paths.js'
+import {publicDir,viewsDir} from './paths.js'
 import {expireBalances} from './loyalty/expiry.js'
 import {alertOperator} from './alert.js'
 import {notice} from './routes/notice.js'
@@ -16,7 +16,7 @@ import express from 'express'
 import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
 import {rateLimit as limiter} from 'express-rate-limit'
-import {pathToFileURL} from 'node:url'
+import {fileURLToPath,pathToFileURL} from 'node:url'
 import {sharedStore} from './auth/limits.js'
 import {equal} from './auth/tokens.js'
 import {session} from './routes/api.js'
@@ -39,6 +39,7 @@ export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseA
     upgradeInsecureRequests:secure?[]:null
   }}}))
   app.use(express.static(publicDir,{index:false}))
+  if(!production)app.get('/qr-studio',(_,res)=>res.sendFile('qr-preview.html',{root:viewsDir}))
   app.use(cookieParser())
   app.use('/api',limiter({skip:req=>req.method==='GET'&&req.path.startsWith('/card/'),...sharedStore(db,'api'),limit:180,windowMs:60000,message:{error:'Please wait a minute.'}}))
   app.use('/api/card',limiter({...sharedStore(db,'balance'),limit:1200,windowMs:60000}))
@@ -97,6 +98,8 @@ export async function build(db,w=wallet(db),apple=appleSettings(),auth=supabaseA
 // Vercel detects the default Express export. Cold starts share one initialization.
 const deployment=express()
 deployment.disable('x-powered-by')
+// Some Express builds route generated public assets through the function too.
+if(serverless)deployment.use(express.static(fileURLToPath(new URL('../../public/',import.meta.url)),{index:false}))
 let active
 async function initialize(){
   const db=await openDB()
@@ -149,7 +152,14 @@ if(!serverless&&process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]
     sync()
     setInterval(sync,1500).unref()
   }
-  app.listen(port,production?'0.0.0.0':'127.0.0.1',()=>console.log('Loyalty server on port '+port))
+  app.listen(port,production?'0.0.0.0':'127.0.0.1',error=>{
+    if(error){
+      console.error(error.code==='EADDRINUSE'?'Port '+port+' is already in use. Stop the other server or set PORT and PUBLIC_URL.':'Server failed to start ('+error.code+').')
+      process.exitCode=1
+      return
+    }
+    console.log('Loyalty server on port '+port)
+  })
 }
 
 

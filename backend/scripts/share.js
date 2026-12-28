@@ -1,5 +1,5 @@
 // A fresh source handoff, excluding installed modules, local state and generated output.
-import {lstatSync,readFileSync,readdirSync,writeFileSync} from 'node:fs'
+import {existsSync,lstatSync,readFileSync,readdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {zipSync} from 'fflate'
 
@@ -27,6 +27,8 @@ collect('frontend/public',/\.(js|css|svg|html)$/)
 collect('frontend/scripts',/\.js$/)
 for(const dir of ['src','scripts','tests'])collect('backend/'+dir,/\.js$/)
 collect('backend/docs',/\.md$/)
+const guide='backend/docs/Phirse-Guide.pdf'
+if(existsSync(guide))include(guide)
 collect('backend/migrations',/\.sql$/)
 const output='Phirse-Source.zip'
 writeFileSync(output,zipSync(files,{level:6}))

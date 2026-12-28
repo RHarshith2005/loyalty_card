@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Phirse · Shop studio</title><link rel="icon" href="/phirse.svg"><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/admin.css"><script type="module" src="/js/admin.js"></script>
+<title>Phirse · Shop studio</title><link rel="icon" href="/phirse.svg"><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/admin.css"><link rel="stylesheet" href="/css/visual-qr.css"><script type="module" src="/js/admin.js"></script>
 <body><header><a class="brand" href="/"><img src="/phirse.svg" alt="">Phirse</a><strong id="portal"></strong><button id="exit" hidden>Sign out</button></header>
 <form id="auth" hidden><h2></h2><p id="auth-help"></p>
 <label id="shop-login">Café link ID<input name="id" autocomplete="username"></label>
@@ -12,7 +12,7 @@
 <div id="shops"></div></div><small id="sync"></small><details id="audit"><summary>Provider activity</summary><div></div></details></div>
 <div id="workspace" hidden><button id="back-list">← All businesses</button><button id="duplicate" hidden>Duplicate setup</button>
 <h2 id="selected"></h2><div id="tabs"></div><div id="home-panel"></div>
-<div id="steps"></div><section id="design"><form id="editor"><h2 class="wide">Card details</h2>
+<div id="steps"></div><div id="poster" hidden></div><section id="design"><form id="editor"><h2 class="wide">Card details</h2>
 <fieldset class="wide" id="starters"><legend>Start with a preset</legend>
 <button type="button" data-template="chai">Tea stall</button><button type="button" data-template="rose">Bakery</button><button type="button" data-template="mint">Juice bar</button><button type="button" data-template="aurora">Coffee bar</button>
 <button type="button" data-template="salon">Salon</button><button type="button" data-template="pizza">Pizzeria</button><button type="button" data-template="auto">Car wash</button><div id="my-templates"></div><small>Sets the theme, reward and stamp goal. You can edit each one.</small></fieldset>
@@ -73,11 +73,11 @@
 <div id="wizard-plan" class="wide"></div><div id="review" class="wide"></div><div class="wide links" id="actions"><button type="button" id="draft">Save draft</button><button type="button" id="previous">Back</button><button class="primary" id="save">Save shop</button></div></form>
 <aside><div id="preview-label" class="kicker">Live preview</div><div id="mount"></div><small>Tap the card to flip it</small><div class="simulator"><button type="button" id="flip-preview">Show stamps</button><label>Test stamps <input id="simulate" type="range" min="0" max="8" value="3"></label></div><p id="fineprint"></p><a id="visit" target="_blank" rel="noopener">Open customer page ↗</a>
 <div id="counter" hidden>
-<h3>Counter tag</h3>
-<p>Customers scan this to join. Keep the same code when changing the theme or opening option.</p>
+<h3>Original join code</h3>
+<p>This standard QR and your visual QR open the same card program.</p>
 <img id="join-image" alt="Shop enrollment QR">
 <output id="public-url"></output>
-<div class="links"><button id="copy-url">Copy link</button><a id="save-qr" download>Download QR</a></div>
+<div class="links"><button id="copy-url">Copy link</button><a id="save-qr" download>Download original QR</a></div>
 <details class="staff-setup"><summary>Set up the staff phone</summary>
 <p>Scan this once on the staff phone. Choose <b>Add scanner to Home Screen</b>, then open the new icon and enter the PIN.</p>
 <img id="staff-setup" alt="Staff setup QR, requires a PIN"><output id="staff-url"></output>
@@ -86,6 +86,6 @@
 <button id="wallet-sync" hidden>Sync Wallet</button><div id="access" hidden><h3>Owner access</h3>
 <button id="issue">Reset &amp; invite owner</button><output id="owner-result" hidden></output><button id="copy-owner" hidden>Copy private invitation</button></div>
 </div></aside></section>
-<div id="customers" hidden></div><div id="billing"></div><div id="cashiers"></div><div id="poster"></div></div>
+<div id="customers" hidden></div><div id="billing"></div><div id="cashiers"></div></div>
 <div id="activity"><div class="row"><h2>Recent activity</h2><button id="refresh">Refresh</button></div><div id="log"></div></div></div>
 <p role="status" id="message"></p></body></html>

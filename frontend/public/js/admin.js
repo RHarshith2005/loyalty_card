@@ -1,3 +1,4 @@
+import {visualQR} from './visual-qr.js'
 import {csv} from './export.js'
 import {portfolio,fill,values,slug,presets,businessRow,review,customers} from './studio.js'
 let restored,tab=0,artwork=null,draftId,customId=false,changed=false,loadingMedia=0,epoch=0
@@ -455,7 +456,7 @@ async function openShop(s,seed,id,active=0){
       const details=provider?await api('hq/'+s.id+'/insights'):settings.owner
       if(start!==epoch)return
       billing(s)
-      counter(s)
+      $('#poster').replaceChildren()
       $('#tabs').hidden=false
       ownerView(s,details)
     }catch(e){say(e.message)}
@@ -474,19 +475,6 @@ async function start(){
 }
 start()
 
-function counter(s){
-  const el=$('#poster')
-  el.hidden=false
-  el.innerHTML=`<h2>Counter poster</h2><div class="links"><button>A6 poster</button><button>A4 poster</button></div>
-    <article id="paper"><h2>${esc(s.name)}</h2><strong>${esc(s.reward_text)} after ${s.goal} stamps</strong>
-    <img src="/join/${s.id}.png" alt="Scan to join"><ol><li>Scan to open your card</li><li>Show it after you pay</li><li>Collect stamps and enjoy your reward</li></ol><small>Powered by Phirse</small></article>`
-  for(const [i,btn] of el.querySelectorAll('button').entries())btn.onclick=async()=>{
-    const css=document.createElement('style')
-    css.textContent='@page{size:'+(i?'210mm 297mm':'105mm 148mm')+';margin:0}'
-    document.head.append(css)
-    try{await $('#paper img').decode();window.print()}catch{say('Wait for the QR to load before printing.')}finally{css.remove()}
-  }
-}
 function ownerView(s,details){
   const {team,reports,events,log=settings.log}=details
   if(provider){
@@ -529,6 +517,7 @@ function ownerView(s,details){
     $('#home-panel').hidden=$('#activity').hidden=i!==0
     $('#billing').hidden=i!==5
     $('#poster').hidden=i!==4
+    if(i===4&&!$('#poster').firstChild)visualQR($('#poster'),s)
     $('#cashiers').hidden=i!==3
     $('#design').hidden=[0,5,7].includes(i)
     editor.hidden=i===4

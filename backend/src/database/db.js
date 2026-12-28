@@ -1,4 +1,5 @@
 import {dataPath} from '../paths.js'
+import {readFileSync} from 'node:fs'
 import {migrate,schemaVersion} from './schema.js'
 import bcrypt from 'bcryptjs'
 import {database,cooldown,production,serverless} from '../config.js'
@@ -13,6 +14,8 @@ export function connectionOptions(url){
         target.pathname!=='/postgres'||target.hash||target.search)
       throw Error('Invalid Phirse database URL. Use a PostgreSQL URL without query parameters.')
     options.ssl={rejectUnauthorized:true}
+    // Vercel installs the public trust root alongside this module at build time.
+    if(serverless)options.ssl.ca=readFileSync(new URL('./supabase-ca.crt',import.meta.url),'utf8')
     options.max=serverless?2:4
   }
   return {privateSchema,options}

@@ -17,6 +17,7 @@ const lock=JSON.parse(read('package-lock.json'))
 assert.deepEqual(manifest.dependencies,lock.packages[''].dependencies)
 assert.ok(read('backend/src/server.js').includes('export default deployment'))
 assert.ok(read('server.js').includes('./backend/src/server.js'))
+assert.ok(read('server.js').includes("import express from 'express'"))
 for(const command of Object.values(manifest.scripts)){
   const target=command.match(/^node ((?:backend|frontend)\/\S+)/)?.[1]
   if(target)assert.ok(fs.existsSync(target),'Missing npm script '+target)

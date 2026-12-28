@@ -31,3 +31,4 @@ Noor-Preview.html
 /public/
 /backend/data/
 /backend/.env
+/backend/src/database/supabase-ca.crt

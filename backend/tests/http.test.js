@@ -9,7 +9,8 @@ import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {build} from '../src/server.js'
 import {openDB} from '../src/database/db.js'
-import {adminKey} from '../src/config.js'
+import {adminKey,base as publicOrigin} from '../src/config.js'
+import qr from 'qrcode'
 import {wallet} from '../src/wallet/wallet.js'
 
 async function setup(t){
@@ -29,6 +30,16 @@ async function setup(t){
   return {get,post,db,login,base,hqGet:path=>fetch(base+path,{headers:headers(adminKey)})}
 }
 const cookie=r=>r.headers.get('set-cookie').split(';')[0]
+test('visual QR uses the public join URL, protects fixed modules and preserves the original PNG',async t=>{
+  const {get,db}=await setup(t)
+  const link=publicOrigin+'/s/noor-cafe'
+  const {modules}=qr.create(link,{errorCorrectionLevel:'H'})
+  const data=await (await get('/join/noor-cafe/matrix?url=https://example.org')).json()
+  assert.deepEqual(data,{link,size:modules.size,bits:modules.data.join(''),fixed:modules.reservedBit.join('')})
+  assert.equal((await get('/join/missing/matrix')).status,404)
+  assert.equal((await get('/join/noor-cafe.png')).headers.get('content-type'),'image/png')
+  assert.equal(Number((await db.one('SELECT count(*) AS n FROM cards')).n),0)
+})
 test('counter QR opens a web card directly, remembers it and separates new mobile browsers',async t=>{
   const {base,db,get}=await setup(t)
   const scan=(device,cookie='')=>fetch(base+'/s/noor-cafe?web=1',

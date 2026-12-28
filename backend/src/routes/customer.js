@@ -61,6 +61,14 @@ export function customer(app,db,w,apple) {
       start_url:start,scope:'/c/',display:'standalone',theme_color:palette(d)[0],background_color:palette(d)[0],
       icons:[192,512].map(n=>({src:'/img/touch/'+d.slug+'/'+n+'.png?v='+d.revision,sizes:n+'x'+n,type:'image/png'}))})
   })
+  // Only encode an existing shop's public join URL. The image stays in the browser.
+  app.get('/join/:slug/matrix',async(req,res)=>{
+    const shop=await db.one('SELECT id FROM shops WHERE id=?',[req.params.slug])
+    if(!shop)return res.sendStatus(404)
+    const link=base+'/s/'+shop.id
+    const {size,data,reservedBit}=qr.create(link,{errorCorrectionLevel:'H'}).modules
+    res.json({link,size,bits:data.join(''),fixed:reservedBit.join('')})
+  })
   app.get('/join/:slug.png',async(req,res)=>{
     const shop=await db.one('SELECT id FROM shops WHERE id=?',[req.params.slug])
     if(!shop)return res.sendStatus(404)

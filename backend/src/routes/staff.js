@@ -79,6 +79,7 @@ export function staff(app,db) {
     res.type('png').send(await qr.toBuffer(base+staffRoot(s.id)+'scan',{width:660,margin:4}))
   })
   // Trace the browser bundle by package name, and load it only for a scanner request.
+  app.get('/qr-reader.js',(_,res)=>res.sendFile(require.resolve('html5-qrcode/third_party/zxing-js.umd.js')))
   app.get('/scanner.js',(_,res)=>res.sendFile(require.resolve('html5-qrcode/html5-qrcode.min.js')))
   app.get('/api/staff',async(req,res)=>{
     const s=await session(req,db)
@@ -106,5 +107,3 @@ export function staff(app,db) {
   })
   app.post('/api/logout',(req,res)=>res.clearCookie('staff',cookie).json({ok:true}))
 }
-
-

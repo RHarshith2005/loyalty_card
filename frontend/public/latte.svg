@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500">
+<defs>
+<radialGradient id="coffee"><stop stop-color="#e8a252"/><stop offset=".77" stop-color="#b45c2b"/><stop offset=".92" stop-color="#78301a"/><stop offset="1" stop-color="#512415"/></radialGradient>
+<linearGradient id="saucer" x2=".8" y2="1"><stop stop-color="#ffb360"/><stop offset="1" stop-color="#d95423"/></linearGradient>
+<path id="heart" d="M0 0C-68-21-89-104-32-92Q-14-88 0-67Q14-88 32-92C89-104 68-21 0 0Z"/>
+</defs>
+<rect width="500" height="500" fill="#ffe9c5"/>
+<path d="M-60 310L450-50H-60ZM550 200L100 520H550Z" fill="#ed983e"/>
+<circle cx="254" cy="270" r="222" fill="#ae4727"/>
+<circle cx="245" cy="248" r="220" fill="url(#saucer)" stroke="#fff0c6" stroke-width="8"/>
+<circle cx="245" cy="248" r="189" stroke="#ab4021" fill="none" stroke-width="5"/>
+<g transform="translate(237 243) rotate(-28)">
+<circle r="173" cy="16" fill="#893616"/>
+<rect x="123" y="-28" width="112" height="56" rx="26" fill="#ffefca" stroke="#fffcf0" stroke-width="10"/>
+<circle r="160" fill="url(#coffee)" stroke="#fff8de" stroke-width="20"/>
+<circle r="139" fill="none" stroke="#ebad70" stroke-width="5"/>
+<g fill="#fff0c9"><use href="#heart" transform="translate(0 112) scale(1.65 1.44)"/>
+<use href="#heart" transform="translate(0 63) scale(1.36 1.3)"/>
+<use href="#heart" transform="translate(0 14) scale(.86 .93)"/></g>
+<path d="M-103-39Q-112 19 0 81Q112 19 103-39Q114 16 0 63Q-114 16-103-39M-73-77Q-76-6 0 28Q76-6 73-77Q74-13 0 14Q-74-13-73-77" fill="#9a461a"/>
+<path d="M-6-38L0 131L7-38Z" fill="#fff0c9"/></g></svg>
