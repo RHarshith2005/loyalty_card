@@ -22,7 +22,8 @@
     "check": "node backend/scripts/check.js",
     "smoke": "node backend/scripts/smoke.js",
     "build": "node frontend/scripts/build.js && node backend/src/wallet/setup.js",
-    "share": "node backend/scripts/share.js"
+    "share": "node backend/scripts/share.js",
+    "prebuild": "bash backend/scripts/verify-preview.sh"
   },
   "dependencies": {
     "@vercel/functions": "4.0.8",
