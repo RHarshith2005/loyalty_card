@@ -27,13 +27,49 @@ async function setup(t){
   const admin=randomBytes(32).toString('hex')
   await db.all("INSERT INTO sessions(sid,role,expires) VALUES(?,'hq',?)",[sid(admin),Date.now()+60000])
   const headers=secret=>secret?{'X-Portal':secret===adminKey?'hq':'owner',cookie:secret===adminKey?'phirse_hq='+admin:secret,'X-CSRF':digest('csrf:'+(secret===adminKey?admin:secret.split('=')[1]))}:{}
-  const get=(path,cookie='')=>visitCard(base+path,{headers:{cookie}})
+  const get=(path,cookie='')=>visitCard(base+path,{headers:{cookie},redirect:path.startsWith('/s/')?'manual':'follow'})
   const post=(path,body,cookie='',key='')=>fetch(base+'/api/'+path,{method:'POST',
     headers:{'Content-Type':'application/json',cookie,Authorization:'Bearer fixture','Idempotency-Key':randomUUID(),...(cookie.startsWith('staff=')?{'X-CSRF':digest('counter-csrf:'+cookie.slice(6))}:{}),...headers(key)},body:JSON.stringify(body)})
   const login=pin=>post('login',{shop:'noor-cafe',pin})
   return {get,post,db,login,base,hqGet:path=>visitCard(base+path,{headers:headers(adminKey)})}
 }
 const cookie=r=>r.headers.get('set-cookie').split(';')[0]
+test('camera scans show progress, then the personal card without a second tap',async t=>{
+  const {base,db,get}=await setup(t)
+  const url=base+'/s/noor-cafe'
+  const opening=await (await fetch(url)).text()
+  assert.match(opening,/role="status"/)
+  assert.match(opening,/Noor Cafe/)
+  assert.doesNotMatch(opening,/Open my loyalty card/)
+  assert.match(opening,/src="\/js\/join.js/)
+  const external=await (await fetch(url,{headers:{'Sec-Fetch-Site':'cross-site'}})).text()
+  assert.doesNotMatch(external,/src="\/js\/join.js/)
+  assert.match(external,/type="submit"/)
+  assert.equal((await db.all('SELECT id FROM cards')).length,0)
+  const scan=await visitCard(url,{headers:{'user-agent':'Android'},redirect:'manual'})
+  const link=scan.headers.get('location')
+  assert.match(link,/^\/c\//)
+  assert.equal((await get('/s/noor-cafe',cookie(scan))).headers.get('location'),link)
+  const card=await get(link)
+  assert.match(card.headers.get('cache-control'),/no-store/)
+  const html=await card.text()
+  assert.match(html,/0 \/ 8 stamps/)
+  assert.match(html,/id="code" src="data:image\/png;base64,/)
+  assert.match(html,/data-initial="/)
+  assert.doesNotMatch(html,/Open my card|@import url/)
+  assert.equal((await db.all('SELECT id FROM cards')).length,1)
+})
+test('shop text cannot escape the opening screen or embedded balance',async t=>{
+  const {db,base,get}=await setup(t)
+  await db.all('UPDATE shops SET name=?,reward_text=? WHERE id=?',['A "B" <script>x</script>','<img onerror=alert(1)>','noor-cafe'])
+  const opening=await (await fetch(base+'/s/noor-cafe')).text()
+  const scan=await get('/s/noor-cafe?web=1')
+  const html=await (await get(scan.headers.get('location'))).text()
+  for(const body of [opening,html]){
+    assert.doesNotMatch(body,/<script>x|<img onerror/)
+    assert.match(body,/&lt;script&gt;/)
+  }
+})
 test('visual QR uses the public join URL, protects fixed modules and preserves the original PNG',async t=>{
   const {get,db}=await setup(t)
   const link=publicOrigin+'/s/noor-cafe'
@@ -153,7 +189,7 @@ test('operator issues isolated shop access, owner controls the permanent tag and
   assert.equal((await post('stamp',{token},staff)).status,200)
   assert.equal((await post('admin',{...draft,entry_mode:'choice',pin:'398094',theme:'aurora'},'',key)).status,200)
   const choice=await fetch(join,{headers:{cookie:cookie(web),'user-agent':'iPhone'},redirect:'manual'})
-  assert.equal(choice.status,200)
+  assert.equal(choice.headers.get('location'),link) // No Wallet option to choose from.
   assert.equal((await db.all('SELECT id FROM cards')).length,1)
   const live=await (await get('/api/card/'+token)).json()
   assert.deepEqual([live.stamps,live.theme],[1,'aurora'])
@@ -224,7 +260,7 @@ test('release dependencies exclude the archive utility and old vulnerable versio
   const {readFileSync}=await import('node:fs')
   const d=JSON.parse(readFileSync('package-lock.json')).packages
   assert.ok(!d['node_modules/adm-zip'])
-  assert.equal(d['node_modules/node-forge'].version,'1.4.5')
+  assert.equal(d['node_modules/node-forge'].version,'1.6.0')
   assert.equal(d['node_modules/sharp'].version,'0.35.6')
 })
 
@@ -257,7 +293,7 @@ test('pausing preserves earned rewards and recording a payment is idempotent',as
   const {token}=await (await get('/api/landing/noor-cafe',c)).json()
   assert.equal((await edit({action:'status',manual:'paused'})).status,200)
   assert.equal((await get('/s/noor-cafe')).status,403)
-  assert.equal((await get('/s/noor-cafe',c)).status,200)
+  assert.equal((await get('/s/noor-cafe',c)).headers.get('location'),'/c/'+token)
   assert.equal((await post('stamp',{token},staff)).status,409)
   await db.all("UPDATE cards SET stamps=8,state='reward_ready'")
   assert.equal((await post('redeem',{token},staff)).status,200)
@@ -368,7 +404,7 @@ test('Android joins route to ready Google Wallet only, manual entry remains sele
   assert.equal((await visit()).headers.get('location'),'https://pay.google.com/test')
   assert.equal((await visit('?manual=1')).status,200)
   await db.all("INSERT INTO wallet_jobs(job) VALUES('shop:noor-cafe')")
-  assert.equal((await visit()).status,200)
+  assert.match((await visit()).headers.get('location'),/^\/c\//)
 })
 
 test('HQ drafts, publishing, privacy, branch assignment, stable QR and revision history',async t=>{

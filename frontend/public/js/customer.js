@@ -38,7 +38,7 @@ function info(d){
   $('#terms').textContent='At '+d.goal+' stamps, ask staff to redeem your reward. Your next card starts automatically.'
   $('#offer').textContent=live?d.reward_text+' · '+d.goal+' stamps':'Collect '+d.goal+' stamps and enjoy '+(/^free /i.test(d.reward_text)?'a free '+reward:d.reward_text)+'.'
   if(live){
-    $('#code').src='/c/'+slug+'/qr.png'
+    if(!$('#code').hasAttribute('src'))$('#code').src='/c/'+slug+'/qr.png'
     $('#count').textContent=d.stamps+' / '+d.goal+' stamps'
     $('#banner').hidden=d.state!=='reward_ready'
     $('#completed').textContent=d.completed_count?d.completed_count+' card'+(d.completed_count===1?'':'s')+' completed':''
@@ -87,7 +87,12 @@ function iphone(d){
   }
 }
 async function start(){
-  data=await get()
+  const initial=document.body.dataset.initial
+  data=initial?JSON.parse(initial):await get()
+  if(initial){
+    delete document.body.dataset.initial
+    $('#card-fonts').media='all'
+  }
   $('#language').value=localStorage.getItem('language')||'en'
   $('#language').onchange=()=>{localStorage.setItem('language',$('#language').value);location.reload()}
   const flow=document.body.dataset.entry

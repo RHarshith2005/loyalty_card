@@ -58,7 +58,7 @@ test('opening a QR is read-only and issuance needs a one-time same-site challeng
     body:new URLSearchParams({proof})})
   const {base}=await import('../src/config.js')
   assert.equal((await join('https://unrelated.invalid')).status,403)
-  assert.equal((await join(base)).status,200)
+  assert.match((await join(base)).headers.get('location'),/^\/c\//)
   assert.equal((await join(base)).status,409)
   assert.equal((await db.one('SELECT count(*) AS n FROM cards')).n,1)
 })
