@@ -86,6 +86,34 @@ function iphone(d){
     }catch{window.prompt('Copy your private card link',url)}
   }
 }
+function googleWallet(d){
+  const add=$('#wallet')
+  const ready=(d.wallet||d.walletTest)&&!d.pending
+  if(live){
+    $('#wallet-hint').textContent=d.pending?'Wallet is syncing. Your checkout QR still works.':
+      d.walletTest?'Test only · Use an approved Google account.':''
+  }
+  add.hidden=!ready
+  if(!ready){
+    add.removeAttribute('href')
+    if(!live){
+      $('#open').classList.add('primary')
+      $('.actions small').textContent=d.pending?'Your Wallet pass is syncing. Your web card is ready.':'No app needed. Save your card link after opening it.'
+    }
+    return
+  }
+  add.href='/c/'+(live?slug:d.token)+'/save'+(d.walletTest?'?wallet=test':'')
+  // Keep the accessible text link usable even if the official badge fails to load.
+  if(!add.querySelector('img')){
+    const badge=new Image()
+    badge.alt='Add to Google Wallet'
+    badge.onload=()=>{
+      add.classList.add('official')
+      add.replaceChildren(badge)
+    }
+    badge.src='/google-wallet.svg'
+  }
+}
 async function start(){
   const initial=document.body.dataset.initial
   data=initial?JSON.parse(initial):await get()
@@ -114,32 +142,11 @@ async function start(){
   shine(mount)
   if(!live&&!matchMedia('(prefers-reduced-motion: reduce)').matches)mount.animate([{opacity:0,transform:'translateY(24px) rotate(-7deg)'},{opacity:1,transform:'none'}],{duration:850,easing:'cubic-bezier(.2,.8,.3,1)'})
   if(ios||live)iphone(data)
-  if(!ios)$('#shine').hidden=true
+  if(ios&&live)$('#wallet-panel').hidden=true
   if(!ios){
+    $('#shine').hidden=true
     if(!live)$('#open').href='/c/'+data.token
-    const add=$('#wallet')
-    add.hidden=true
-    const button=new Image()
-    button.alt='Add to Google Wallet'
-    button.onload=()=>{
-      add.classList.add('official')
-      add.replaceChildren(button)
-      const test=new URLSearchParams(location.search).get('wallet')==='test'
-      add.href='/c/'+(live?slug:data.token)+'/save'+(test?'?wallet=test':'')
-      if(test)$('#notice').textContent='Google Wallet test · Use your approved Google account.'
-      add.hidden=false
-    }
-    button.onerror=()=>{
-      if(data.wallet){
-        if(!live)$('#open').classList.add('primary')
-        $('#notice').textContent='Google Wallet is unavailable. You can still use your web card.'
-      }
-    }
-    if(data.wallet)button.src='/google-wallet.svg'
-    else if(!live){
-      $('#open').classList.add('primary')
-      $('.actions small').textContent=data.pending?'Your Wallet pass is syncing. Your web card is ready.':'No app needed. Save your card link after opening it.'
-    }
+    googleWallet(data)
   }
   translate(data,ios)
   if(live){
@@ -163,6 +170,10 @@ async function start(){
     }
     function receive(d){
       if(Number(d.updated_at)<Number(data.updated_at))return
+      if(!ios&&'wallet' in d&&(d.wallet!==data.wallet||d.walletTest!==data.walletTest||d.pending!==data.pending)){
+        googleWallet(d)
+        data={...data,wallet:d.wallet,walletTest:d.walletTest,pending:d.pending}
+      }
       if(data.stamps===d.stamps&&data.card_number===d.card_number&&data.revision===d.revision)return
       const previous=data
       data=d

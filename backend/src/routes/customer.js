@@ -32,8 +32,11 @@ export function customer(app,db,w,apple) {
   const pendingClass=slug=>w.enabled&&db.one('SELECT job FROM wallet_jobs WHERE job=?',['shop:'+slug])
   const offerGoogle=(req,slug)=>w.enabled&&(!w.testShop||(w.testShop===slug&&req.query.wallet==='test'))
   async function cardState(data,req){
-    const pending=!!await pendingClass(data.slug)
-    return {...data,apple:apple.enabled,badge,poll:serverless,wallet:offerGoogle(req,data.slug)&&!pending,pending}
+    // The test shop can advertise an explicit save without changing scan routing.
+    const walletTest=!!w.enabled&&w.testShop===data.slug
+    const eligible=offerGoogle(req,data.slug)
+    const pending=(walletTest||eligible)&&!!await pendingClass(data.slug)
+    return {...data,apple:apple.enabled,badge,poll:serverless,wallet:eligible&&!pending,walletTest,pending}
   }
   async function saveGoogle(res,token,c,s){
     try {
@@ -176,7 +179,11 @@ export function customer(app,db,w,apple) {
     if(!data)return res.status(404).send('Card not found')
     const token=req.params.token
     const [initial,code]=await Promise.all([cardState(data,req),qr.toDataURL(token,{width:420,margin:4})])
-    const html=render(live,{...data,initial:JSON.stringify(initial),code})
+    const showWallet=(initial.wallet||initial.walletTest)&&!initial.pending
+    const walletLink=showWallet?'/c/'+token+'/save'+(initial.walletTest?'?wallet=test':''):''
+    const walletHint=initial.pending?'Wallet is syncing. Your checkout QR still works.':
+      initial.walletTest?'Test only · Use an approved Google account.':''
+    const html=render(live,{...data,initial:JSON.stringify(initial),code,walletLink,walletHint})
     res.send(page(html,data,token).replace('<!-- card-styles -->',()=>'<style>'+cardStyles+'</style>'))
   })
   app.get('/api/card/:token',async(req,res)=>{

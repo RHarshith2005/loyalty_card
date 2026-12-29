@@ -34,6 +34,11 @@ h1 svg{position:absolute;bottom:-6%;left:1%;width:100%;overflow:visible}
 .primary{background:#171717;color:white;display:inline-flex;justify-content:center;align-items:center;border-radius:50px;min-height:54px;padding:0 24px;font-size:16px;font-weight:500;transition:transform .2s}
 .primary:hover{transform:translateY(-2px)}
 .primary.official{padding:0;background:none}
+#wallet[href=""],#wallet-hint:empty{display:none}
+#wallet-panel .primary{margin-top:16px;max-width:100%;border:1px solid #ffffff52}
+#wallet-panel .official{border:none}
+#wallet-panel .official img{width:199px;height:auto;display:block}
+#wallet-hint{margin:6px auto 0;line-height:1.4}
 .primary img{height:54px;max-width:100%}
 #open{display:inline-flex;align-items:center;gap:9px;font-size:15px;font-weight:600;border-bottom:1px solid currentColor;padding:3px 0}
 #open span{font-size:19px;line-height:1}
