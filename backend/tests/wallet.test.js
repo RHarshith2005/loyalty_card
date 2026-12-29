@@ -20,6 +20,8 @@ test('Wallet setup only creates missing classes and confirms a matching class',a
   assert.equal(await ensureClass(request,template),'APPROVED')
   await ensureClass(request,template)
   assert.deepEqual(calls,['GET','POST','GET','GET'])
+  assert.equal(await ensureClass(async()=>({data:{...template,reviewStatus:'approved'}}),template),'APPROVED')
+  assert.equal(await ensureClass(async()=>({data:{...template,reviewStatus:'DRAFT'}}),template),'DRAFT')
   await assert.rejects(ensureClass(request,{...template,programName:'Other'}),/mismatch/)
   await assert.rejects(ensureClass(async({method})=>{
     assert.equal(method,'GET')

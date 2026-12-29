@@ -12,7 +12,8 @@ export async function ensureClass(request,template){
     current=await read()
   }
   if(current.id!==template.id||current.programName!==template.programName)throw Error('Class mismatch')
-  return current.reviewStatus
+  // The API supports both legacy "approved" and the current enum.
+  return current.reviewStatus==='approved'?'APPROVED':current.reviewStatus
 }
 
 async function register(shop){
@@ -26,7 +27,11 @@ async function register(shop){
   if(!credentials)throw Error('Wallet is disabled')
   const auth=new GoogleAuth({credentials,scopes:['https://www.googleapis.com/auth/wallet_object.issuer']})
   const client=await auth.getClient()
-  const request=options=>client.request({...options,timeout:12000,retry:false})
+  const request=async options=>{
+    const result=await client.request({...options,timeout:12000,retry:false})
+    console.log('Wallet setup: class',options.method,'succeeded')
+    return result
+  }
   const db=await openDB()
   let template
   try{
@@ -36,7 +41,11 @@ async function register(shop){
   }finally{await db.close()}
   console.log('Wallet setup: checking issuer access')
   const status=await ensureClass(request,template)
-  if(status!=='APPROVED')throw Error('Class is not ready')
+  if(status!=='APPROVED'){
+    console.error('Wallet setup: class status',
+      ['UNDER_REVIEW','underReview','DRAFT','draft','REJECTED','rejected'].includes(status)?status:'unknown')
+    throw Error('Class is not ready')
+  }
   console.log('Wallet setup: verified APPROVED class')
 }
 if(process.env.VERCEL_ENV==='production'&&process.env.GOOGLE_WALLET_SETUP==='true'){
@@ -44,8 +53,12 @@ if(process.env.VERCEL_ENV==='production'&&process.env.GOOGLE_WALLET_SETUP==='tru
   catch(error){
     const reason=error.response?.data?.error?.details?.[0]?.reason
     // Credential-bearing auth errors must never reach the build log.
+    const allowed=['SERVICE_DISABLED','IAM_PERMISSION_DENIED','ACCESS_TOKEN_SCOPE_INSUFFICIENT',
+      'ENOTFOUND','EAI_AGAIN','ECONNRESET','ETIMEDOUT','ERR_INVALID_ARG_TYPE','ERR_OSSL_UNSUPPORTED',
+      'invalid_grant','invalid_client','unauthorized_client','Class mismatch','Class is not ready']
+    const label=[reason,error.code,error.cause?.code,error.response?.data?.error,error.message].find(k=>allowed.includes(k))
     console.error('Wallet setup failed',Number(error.response?.status)||0,
-      ['SERVICE_DISABLED','IAM_PERMISSION_DENIED','ACCESS_TOKEN_SCOPE_INSUFFICIENT'].includes(reason)?reason:'')
+      label||(error instanceof TypeError?'type error':'unrecognized configuration or transport error'))
     process.exitCode=1
   }
 }
