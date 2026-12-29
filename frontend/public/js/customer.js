@@ -124,7 +124,9 @@ async function start(){
     button.onload=()=>{
       add.classList.add('official')
       add.replaceChildren(button)
-      add.href='/c/'+(live?slug:data.token)+'/save'
+      const test=new URLSearchParams(location.search).get('wallet')==='test'
+      add.href='/c/'+(live?slug:data.token)+'/save'+(test?'?wallet=test':'')
+      if(test)$('#notice').textContent='Google Wallet test · Use your approved Google account.'
       add.hidden=false
     }
     button.onerror=()=>{

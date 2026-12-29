@@ -21,7 +21,7 @@
     "preview": "node frontend/scripts/preview.js",
     "check": "node backend/scripts/check.js",
     "smoke": "node backend/scripts/smoke.js",
-    "build": "node frontend/scripts/build.js",
+    "build": "node frontend/scripts/build.js && node backend/src/wallet/setup.js",
     "share": "node backend/scripts/share.js"
   },
   "dependencies": {

@@ -365,6 +365,27 @@ test('recovery codes work once, owner keys are rejected and Google sessions expi
   await db.all('UPDATE sessions SET expires=0')
   assert.equal((await get('/api/admin',session)).status,401)
 })
+test('Wallet testing is opt-in for one shop and never hijacks a normal scan',async t=>{
+  const db=await openDB('',true)
+  const w={enabled:true,testShop:'noor-cafe',save:async()=> 'https://pay.google.com/test'}
+  const server=(await build(db,w)).listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>{server.closeAllConnections();server.close();db.close()})
+  const get=(path,cookie='')=>visitCard('http://127.0.0.1:'+server.address().port+path,
+    {redirect:'manual',headers:{'user-agent':'Android',cookie}})
+  const first=await get('/s/noor-cafe')
+  const link=first.headers.get('location')
+  assert.match(link,/^\/c\//)
+  assert.equal((await (await get('/api/card/'+link.slice(3))).json()).wallet,false)
+  const test=await get('/s/noor-cafe?wallet=test',cookie(first))
+  assert.equal(test.headers.get('location'),link+'?wallet=test')
+  assert.match(await (await get(link+'?wallet=test')).text(),/&quot;wallet&quot;:true/)
+  assert.equal((await get(link+'/save?wallet=test')).headers.get('location'),'https://pay.google.com/test')
+  assert.equal((await get(link+'/save')).headers.get('location'),link)
+  w.testShop='other'
+  assert.equal((await get(link+'/save?wallet=test')).headers.get('location'),link)
+  assert.equal((await db.all('SELECT id FROM cards')).length,1)
+})
 test('Google Wallet saves from a web card preserve the card during outages and class sync',async t=>{
   const db=await openDB('',true)
   let calls=0,fail=true

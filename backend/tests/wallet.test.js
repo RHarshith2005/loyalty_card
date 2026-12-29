@@ -6,6 +6,26 @@ import {openDB} from '../src/database/db.js'
 import {wallet} from '../src/wallet/wallet.js'
 import {googleSettings} from '../src/wallet/google-settings.js'
 import {newId,verify} from '../src/auth/tokens.js'
+import {ensureClass} from '../src/wallet/setup.js'
+test('Wallet setup only creates missing classes and confirms a matching class',async()=>{
+  const template={id:'123.cafe',programName:'Cafe Loyalty'}
+  let found=false
+  const calls=[]
+  const request=async({method,data})=>{
+    calls.push(method)
+    if(method==='POST'){assert.deepEqual(data,template);found=true;return}
+    if(!found)throw {response:{status:404}}
+    return {data:{...template,reviewStatus:'APPROVED'}}
+  }
+  assert.equal(await ensureClass(request,template),'APPROVED')
+  await ensureClass(request,template)
+  assert.deepEqual(calls,['GET','POST','GET','GET'])
+  await assert.rejects(ensureClass(request,{...template,programName:'Other'}),/mismatch/)
+  await assert.rejects(ensureClass(async({method})=>{
+    assert.equal(method,'GET')
+    throw Object.assign(Error('denied'),{response:{status:403}})
+  },template),/denied/)
+})
 test('Wallet JWT, class creation, durable failed PATCH and recovery',async()=>{
   const db=await openDB('',true)
   const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048})

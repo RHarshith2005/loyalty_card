@@ -30,9 +30,10 @@ export function customer(app,db,w,apple) {
   const landing=readFileSync(new URL('../../../frontend/views/landing.html',import.meta.url),'utf8')
   const live=readFileSync(new URL('../../../frontend/views/card.html',import.meta.url),'utf8')
   const pendingClass=slug=>w.enabled&&db.one('SELECT job FROM wallet_jobs WHERE job=?',['shop:'+slug])
-  async function cardState(data){
+  const offerGoogle=(req,slug)=>w.enabled&&(!w.testShop||(w.testShop===slug&&req.query.wallet==='test'))
+  async function cardState(data,req){
     const pending=!!await pendingClass(data.slug)
-    return {...data,apple:apple.enabled,badge,poll:serverless,wallet:w.enabled&&!pending,pending}
+    return {...data,apple:apple.enabled,badge,poll:serverless,wallet:offerGoogle(req,data.slug)&&!pending,pending}
   }
   async function saveGoogle(res,token,c,s){
     try {
@@ -139,6 +140,7 @@ export function customer(app,db,w,apple) {
       token=sign(id)
       res.cookie(name,token,{...cookie,sameSite:'lax',maxAge:365*86400000})
     }
+    if(w.testShop&&offerGoogle(req,slug))return res.redirect('/c/'+token+'?wallet=test')
     const query=req.query.manual==='1'||req.query.web==='1'?req.query:
       shop.entry_mode==='choice'?{manual:'1'}:shop.entry_mode==='web'?{web:'1'}:{}
     const flow=entry(req.get('user-agent')||'',query,fresh,apple.enabled)
@@ -149,7 +151,7 @@ export function customer(app,db,w,apple) {
     const ua=req.get('user-agent')||''
     // Preserve automatic Wallet delivery on supported phones. A returning
     // customer or a browser without a usable pass goes straight to checkout.
-    if(flow==='landing'&&fresh&&/Android/i.test(ua)&&w.enabled&&!await pendingClass(slug)){
+    if(flow==='landing'&&fresh&&/Android/i.test(ua)&&offerGoogle(req,slug)&&!await pendingClass(slug)){
       const c=await db.one('SELECT * FROM cards WHERE id=?',[verify(token)])
       const s=await db.one('SELECT * FROM shops WHERE id=?',[slug])
       return saveGoogle(res,token,c,s)
@@ -157,7 +159,7 @@ export function customer(app,db,w,apple) {
     if(flow==='landing')return web()
     if(flow==='manual'){
       const hasChoice=/iPhone|iPad|iPod/i.test(ua)?apple.enabled:
-        (apple.enabled&&/Macintosh/i.test(ua))||(w.enabled&&!await pendingClass(slug))
+        (apple.enabled&&/Macintosh/i.test(ua))||(offerGoogle(req,slug)&&!await pendingClass(slug))
       if(!hasChoice)return web()
     }
     res.send(page(landing,await snapshot(db,token),token).replace('<body ', '<body data-entry="'+flow+'" '))
@@ -167,20 +169,20 @@ export function customer(app,db,w,apple) {
     const data=await snapshot(db,token)
     if(data?.slug!==req.params.slug)return res.sendStatus(404)
     const pending=await pendingClass(data.slug)
-    res.json({...data,token,apple:apple.enabled,badge,wallet:w.enabled&&!pending,pending:!!pending})
+    res.json({...data,token,apple:apple.enabled,badge,wallet:offerGoogle(req,data.slug)&&!pending,pending:!!pending})
   })
   app.get('/c/:token',async(req,res)=>{
     const data=await snapshot(db,req.params.token)
     if(!data)return res.status(404).send('Card not found')
     const token=req.params.token
-    const [initial,code]=await Promise.all([cardState(data),qr.toDataURL(token,{width:420,margin:4})])
+    const [initial,code]=await Promise.all([cardState(data,req),qr.toDataURL(token,{width:420,margin:4})])
     const html=render(live,{...data,initial:JSON.stringify(initial),code})
     res.send(page(html,data,token).replace('<!-- card-styles -->',()=>'<style>'+cardStyles+'</style>'))
   })
   app.get('/api/card/:token',async(req,res)=>{
     const data=await snapshot(db,req.params.token)
     if(!data)return res.sendStatus(404)
-    res.json(await cardState(data))
+    res.json(await cardState(data,req))
   })
   app.get('/c/:token/qr.png',async(req,res)=>{
     if(!await snapshot(db,req.params.token))return res.sendStatus(404)
@@ -191,7 +193,7 @@ export function customer(app,db,w,apple) {
     const id=verify(req.params.token)
     const c=id&&await db.one('SELECT * FROM cards WHERE id=?',[id])
     if(!c)return res.sendStatus(404)
-    if(req.method==='HEAD'||!w.enabled||await pendingClass(c.shop_id)||
+    if(req.method==='HEAD'||!offerGoogle(req,c.shop_id)||await pendingClass(c.shop_id)||
       /prefetch|preview|prerender/i.test([req.get('purpose'),req.get('sec-purpose')].join(' ')))
       return res.redirect('/c/'+req.params.token)
     const s=await db.one('SELECT * FROM shops WHERE id=?',[c.shop_id])

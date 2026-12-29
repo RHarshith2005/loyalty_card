@@ -10,7 +10,7 @@ import {googleSettings} from './google-settings.js'
 const api='https://walletobjects.googleapis.com/walletobjects/v1/'
 const sleep=ms=>new Promise(done=>setTimeout(done,ms))
 export function wallet(db,{issuer=process.env.GOOGLE_ISSUER_ID,json=process.env.GOOGLE_SERVICE_ACCOUNT_JSON,
-  request,wait=sleep,origin=base}={}) {
+  request,wait=sleep,origin=base,testShop=process.env.GOOGLE_WALLET_TEST_SHOP}={}) {
   const key=googleSettings(issuer,json,origin)
   const enabled=!!key
   if(enabled){
@@ -38,7 +38,7 @@ export function wallet(db,{issuer=process.env.GOOGLE_ISSUER_ID,json=process.env.
       merchantLocations:s.lat==null?[]:[{latitude:s.lat,longitude:s.lng}]}
   }
   async function save(s,c) {
-    if(!enabled)return null
+    if(!enabled||testShop&&s.id!==testShop)return null
     if(s.id!==c.shop_id)throw Error('Card does not belong to this cafe')
     // Register before redirecting. The full QR, artwork and reward text can
     // easily exceed Google's recommended 1800-character JWT length.
@@ -63,6 +63,11 @@ export function wallet(db,{issuer=process.env.GOOGLE_ISSUER_ID,json=process.env.
   // Persist intent inside the purchase transaction. Newer versions win during retries.
   async function queue(q,job) {
     if(!enabled)return
+    if(testShop){
+      const [kind,id]=job.split(':')
+      const shop=kind==='shop'?id:(await q.one('SELECT shop_id FROM cards WHERE id=?',[id]))?.shop_id
+      if(shop!==testShop)return
+    }
     await q.all(`INSERT INTO wallet_jobs (job,version,due) VALUES (?,?,?)
       ON CONFLICT(job) DO UPDATE SET version=excluded.version,due=excluded.due,attempts=0`,[job,newId(),Date.now()])
   }
@@ -95,6 +100,8 @@ export function wallet(db,{issuer=process.env.GOOGLE_ISSUER_ID,json=process.env.
   let busy=false
   async function flush(shop) {
     if(!enabled||busy)return
+    if(testShop&&shop&&shop!==testShop)return
+    if(testShop)shop=testShop
     busy=true
     try {
       const scope=shop?" AND (job=? OR job IN (SELECT 'card:'||id FROM cards WHERE shop_id=?))":''
@@ -115,5 +122,5 @@ export function wallet(db,{issuer=process.env.GOOGLE_ISSUER_ID,json=process.env.
       }
     } finally {busy=false}
   }
-  return {enabled,save,queue,flush,object,loyaltyClass}
+  return {enabled,testShop,save,queue,flush,object,loyaltyClass}
 }
