@@ -35,6 +35,7 @@ async function scan(token){
   last=token
   time=Date.now()
   busy=true
+  $('#status').textContent='Adding stamp…'
   try{
     const body={token:token.slice(0,201)}
     const key=crypto.randomUUID()
@@ -59,6 +60,7 @@ async function scan(token){
   }catch{$('#status').textContent='Connection lost. Check the card before retrying.';setTimeout(reset,3500)}
 }
 function show(r,token){
+  $('#status').textContent=r.ready?'Reward ready':'Stamp saved'
   overlay.style.background=r.ready?'#ffd16e':'#174d3a'
   overlay.style.color=r.ready?'#4a2700':'white'
   $('#result').textContent=r.ready?'Reward ready':r.stamps+' of '+r.goal

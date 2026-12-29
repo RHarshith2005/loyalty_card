@@ -20,13 +20,13 @@ export function wallet(db,{issuer=process.env.GOOGLE_ISSUER_ID,json=process.env.
   const image=(uri,value)=>({sourceUri:{uri},contentDescription:{defaultValue:{language:'en-US',value}}})
   function loyaltyClass(s) {
     return {id:issuer+'.'+s.id,issuerName:s.name,programName:s.name+' Loyalty',
-      programLogo:image(origin+'/img/logo/'+s.id+'.png?r='+s.revision,s.name),
+      programLogo:image(origin+'/img/logo/'+s.id+'.png?r='+s.revision+'&art=2',s.name),
       hexBackgroundColor:palette(s)[0],countryCode:'IN',reviewStatus:'UNDER_REVIEW'}
   }
   function object(s,c) {
     c=effective(c)
     const token=sign(c.id)
-    const url=origin+'/img/hero/'+s.id+'/'+c.stamps+'.png?v='+[c.card_number,c.stamps,c.state].join('-')+'&s='+seedFor(c.id)+'&r='+s.revision
+    const url=origin+'/img/hero/'+s.id+'/'+c.stamps+'.png?v='+[c.card_number,c.stamps,c.state].join('-')+'&s='+seedFor(c.id)+'&r='+s.revision+'&art=2'
     return {id:issuer+'.'+digest('object:'+c.id).replaceAll('-','_'),classId:issuer+'.'+s.id,state:'ACTIVE',
       loyaltyPoints:{label:'Stamps',balance:{int:c.stamps}},
       secondaryLoyaltyPoints:{label:'Card',balance:{string:number(c.card_number)}},
@@ -63,13 +63,14 @@ export function wallet(db,{issuer=process.env.GOOGLE_ISSUER_ID,json=process.env.
   // Persist intent inside the purchase transaction. Newer versions win during retries.
   async function queue(q,job) {
     if(!enabled)return
-    if(testShop){
-      const [kind,id]=job.split(':')
-      const shop=kind==='shop'?id:(await q.one('SELECT shop_id FROM cards WHERE id=?',[id]))?.shop_id
-      if(shop!==testShop)return
-    }
-    await q.all(`INSERT INTO wallet_jobs (job,version,due) VALUES (?,?,?)
-      ON CONFLICT(job) DO UPDATE SET version=excluded.version,due=excluded.due,attempts=0`,[job,newId(),Date.now()])
+    const [kind,id]=job.split(':')
+    if(testShop&&kind==='shop'&&id!==testShop)return
+    // Check the test cafe in the insert itself, inside the purchase transaction.
+    const scoped=testShop&&kind==='card'
+    const condition=scoped?' WHERE EXISTS (SELECT 1 FROM cards WHERE id=? AND shop_id=?)':''
+    await q.all(`INSERT INTO wallet_jobs (job,version,due) SELECT ?,?,?${condition}
+      ON CONFLICT(job) DO UPDATE SET version=excluded.version,due=excluded.due,attempts=0`,
+      [job,newId(),Date.now(),...(scoped?[id,testShop]:[])])
   }
   async function sync(job) {
     const [kind,id]=job.split(':')
@@ -83,44 +84,46 @@ export function wallet(db,{issuer=process.env.GOOGLE_ISSUER_ID,json=process.env.
       }
       return
     }
-    const c=await db.one('SELECT * FROM cards WHERE id=?',[id])
-    const s=await db.one('SELECT * FROM shops WHERE id=?',[c.shop_id])
+    const c=await db.one(`SELECT c.*,s.name,s.theme,s.design,s.revision,s.goal,s.reward_text,s.lat,s.lng
+      FROM cards c JOIN shops s ON s.id=c.shop_id WHERE c.id=?`,[id])
+    const s={...c,id:c.shop_id}
     const {id:objectId,classId,state,barcode,linksModuleData,...changes}=object(s,c)
-    const retries=serverless?0:3
+    const retries=serverless?1:3
     for(let i=0;i<=retries;i++){
       try {await request({method:'PATCH',url:api+'loyaltyObject/'+objectId,data:changes});return}
       catch(e){
         // A pass may not have been saved yet. The next save always signs current data.
         if(e.response?.status===404)return
-        if(i===retries) throw e
+        if(i===retries||serverless&&e.response?.status<500)throw e
         await wait(250*2**i)
       }
     }
   }
-  let busy=false
+  // Serialize overlapping deliveries without discarding a later checkout.
+  let tail=Promise.resolve()
   async function flush(shop) {
-    if(!enabled||busy)return
-    if(testShop&&shop&&shop!==testShop)return
-    if(testShop)shop=testShop
-    busy=true
-    try {
-      const scope=shop?" AND (job=? OR job IN (SELECT 'card:'||id FROM cards WHERE shop_id=?))":''
-      const jobs=await db.all('SELECT * FROM wallet_jobs WHERE due<=?'+scope+' ORDER BY due LIMIT ?',
-        [Date.now(),...(shop?['shop:'+shop,shop]:[]),serverless?3:12])
-      for(const {job,version,attempts} of jobs){
-        // Claim a lease. Another instance may already have processed this revision.
-        const claimed=await db.one('UPDATE wallet_jobs SET due=? WHERE job=? AND version=? AND due<=? RETURNING version',
-          [Date.now()+90000,job,version,Date.now()])
-        if(!claimed)continue
-        try {
-          await sync(job)
-          await db.all('DELETE FROM wallet_jobs WHERE job=? AND version=?',[job,version])
-        } catch {
-          await db.all('UPDATE wallet_jobs SET due=?,attempts=attempts+1 WHERE job=? AND version=?',
-            [Date.now()+Math.min(3600000,5000*2**attempts),job,version])
-        }
+    if(!enabled||testShop&&shop&&shop!==testShop)return
+    const run=tail.then(()=>drain(testShop||shop))
+    tail=run.catch(()=>{})
+    return run
+  }
+  async function drain(shop) {
+    const scope=shop?" AND (job=? OR job IN (SELECT 'card:'||id FROM cards WHERE shop_id=?))":''
+    const jobs=await db.all('SELECT * FROM wallet_jobs WHERE due<=?'+scope+' ORDER BY due LIMIT ?',
+      [Date.now(),...(shop?['shop:'+shop,shop]:[]),serverless?3:12])
+    for(const {job,version,attempts} of jobs){
+      // Claim a lease. Another instance may already have processed this revision.
+      const claimed=await db.one('UPDATE wallet_jobs SET due=? WHERE job=? AND version=? AND due<=? RETURNING version',
+        [Date.now()+90000,job,version,Date.now()])
+      if(!claimed)continue
+      try {
+        await sync(job)
+        await db.all('DELETE FROM wallet_jobs WHERE job=? AND version=?',[job,version])
+      } catch {
+        await db.all('UPDATE wallet_jobs SET due=?,attempts=attempts+1 WHERE job=? AND version=?',
+          [Date.now()+Math.min(3600000,5000*2**attempts),job,version])
       }
-    } finally {busy=false}
+    }
   }
   return {enabled,testShop,save,queue,flush,object,loyaltyClass}
 }

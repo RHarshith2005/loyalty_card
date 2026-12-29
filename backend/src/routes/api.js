@@ -106,6 +106,13 @@ export async function apply(db,w,shop,id,action,apple,amount,requestId,sid) {
   })
 }
 export function api(app,db,w,apple){
+  // Schedule only after commit. Older hosts can still request the authenticated sync.
+  function needsClientSync(shop){
+    if(!serverless||!(apple.enabled||w.enabled))return false
+    if(!app.locals.scheduleWallet)return true
+    try{app.locals.scheduleWallet(shop.id);return false}
+    catch{return true}
+  }
   app.use(['/api/stamp','/api/redeem','/api/undo','/api/staff/sync'],rateLimit({...sharedStore(db,'sales'),limit:90,windowMs:60000,message:{error:'Too many requests. Please wait.'}}))
   const codes=rateLimit({...sharedStore(db,'code'),limit:20,windowMs:60000,message:{error:'Try again in one minute.'}})
   app.post('/api/checkout-code',codes,async(req,res)=>{
@@ -132,7 +139,7 @@ export function api(app,db,w,apple){
     const result=await apply(db,w,shop,z.object({undo:z.string().regex(/^\d{1,19}$/)}).strict().parse(req.body).undo,'undo',apple,undefined,undefined,digest('staff:'+req.cookies.staff))
     if(result.error)return res.status(409).json(result)
     updates.emit(result.updated)
-    res.json({ok:true,stamps:result.stamps,sync:serverless&&(apple.enabled||w.enabled)})
+    res.json({ok:true,stamps:result.stamps,sync:needsClientSync(shop)})
   })
   for(const action of ['stamp','redeem'])app.post('/api/'+action,async(req,res)=>{
     const shop=await session(req,db)
@@ -143,7 +150,7 @@ export function api(app,db,w,apple){
     const result=await apply(db,w,shop,id,action,apple,input.data?.amount,key,digest('staff:'+req.cookies.staff))
     if(!result.error){
       updates.emit(id)
-      if(serverless&&(apple.enabled||w.enabled))result.sync=true
+      if(needsClientSync(shop))result.sync=true
     }
     res.status(result.error?409:200).json(result)
   })

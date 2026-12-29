@@ -7,6 +7,22 @@ import {wallet} from '../src/wallet/wallet.js'
 import {googleSettings} from '../src/wallet/google-settings.js'
 import {newId,verify} from '../src/auth/tokens.js'
 import {ensureClass} from '../src/wallet/setup.js'
+import {readFileSync} from 'node:fs'
+import sharp from 'sharp'
+import {hero,logo} from '../src/wallet/images.js'
+
+test('Wallet artwork uses paths on hosts without fonts and shows each earned stamp',async()=>{
+  const source=readFileSync(new URL('../src/wallet/images.js',import.meta.url),'utf8')
+  assert.equal(/<text\b|font-family/.test(source),false)
+  const shop={name:'Noor Cafe',theme:'chai',goal:8,design:{icon:'cup'}}
+  const emblem=await sharp(await logo(shop)).extract({left:200,top:200,width:260,height:260}).raw().toBuffer()
+  assert.ok(emblem.some((v,i)=>i%4===0&&v>180))
+  const png=await hero(shop,1,1,'test')
+  const {width,height}=await sharp(png).metadata()
+  assert.deepEqual([width,height],[1032,336])
+  for(const count of [0,7,8])assert.equal(png.equals(await hero(shop,count,1,'test')),false)
+})
+
 test('Wallet setup only creates missing classes and confirms a matching class',async()=>{
   const template={id:'123.cafe',programName:'Cafe Loyalty'}
   let found=false
@@ -50,6 +66,8 @@ test('Wallet JWT, class creation, durable failed PATCH and recovery',async()=>{
   assert.deepEqual(claims.payload.loyaltyObjects,[{id:obj.id,classId:'123.noor-cafe'}])
   assert.equal(verify(obj.barcode.value),id)
   assert.match(obj.heroImage.sourceUri.uri,/v=1-0-active/)
+  assert.match(obj.heroImage.sourceUri.uri,/&art=2$/)
+  assert.match(w.loyaltyClass(s).programLogo.sourceUri.uri,/&art=2$/)
   await w.queue(db,'shop:'+s.id)
   await w.flush('other-shop')
   assert.equal((await db.all('SELECT * FROM wallet_jobs')).length,1)
@@ -61,6 +79,10 @@ test('Wallet JWT, class creation, durable failed PATCH and recovery',async()=>{
   failed=false
   await db.all('UPDATE wallet_jobs SET due=0')
   await w.flush()
+  assert.equal((await db.all('SELECT * FROM wallet_jobs')).length,0)
+  // A second sale arriving while another shop is being drained must get a turn.
+  await w.queue(db,'card:'+id)
+  await Promise.all([w.flush('other-shop'),w.flush(s.id)])
   assert.equal((await db.all('SELECT * FROM wallet_jobs')).length,0)
   await db.close()
 })

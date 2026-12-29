@@ -94,11 +94,16 @@ export async function build(db,w=wallet(db),apple=appleSettings(),firebase=fireb
     res.json(live?{ok:true}:{ok:true,mode:'live',database:db.pg?'postgres':'sqlite'})
   })
   const appleFlush=pushWorker(db,apple)
-  // Short, awaited requests also work when the platform freezes the instance after a response.
   const drain=async shop=>{
     await Promise.all([w.flush(shop),appleFlush(shop)])
   }
   app.locals.drain=drain
+  if(serverless&&live&&(w.enabled||apple.enabled)){
+    const {waitUntil}=await import('@vercel/functions')
+    app.locals.scheduleWallet=shop=>{
+      waitUntil(drain(shop).catch(()=>console.warn('Wallet delivery deferred')))
+    }
+  }
   app.get('/api/cron/wallet',async(req,res)=>{
     if(!cronKey||!equal(req.get('authorization')||'','Bearer '+cronKey))return res.sendStatus(401)
     await db.all('DELETE FROM rate_buckets WHERE expires<=?',[Date.now()])

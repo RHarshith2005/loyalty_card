@@ -25,6 +25,7 @@
     "share": "node backend/scripts/share.js"
   },
   "dependencies": {
+    "@vercel/functions": "4.0.8",
     "node-forge": "1.6.0",
     "fflate": "^0.8.2",
     "bcryptjs": "^3.0.2",
