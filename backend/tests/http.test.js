@@ -260,7 +260,7 @@ test('release dependencies exclude the archive utility and old vulnerable versio
   const {readFileSync}=await import('node:fs')
   const d=JSON.parse(readFileSync('package-lock.json')).packages
   assert.ok(!d['node_modules/adm-zip'])
-  assert.equal(d['node_modules/node-forge'].version,'1.4.5')
+  assert.equal(d['node_modules/node-forge'].version,'1.6.0')
   assert.equal(d['node_modules/sharp'].version,'0.35.6')
 })
 
