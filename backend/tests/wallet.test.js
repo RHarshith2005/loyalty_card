@@ -6,7 +6,7 @@ import {openDB} from '../src/database/db.js'
 import {wallet} from '../src/wallet/wallet.js'
 import {googleSettings} from '../src/wallet/google-settings.js'
 import {newId,verify} from '../src/auth/tokens.js'
-import {ensureClass} from '../src/wallet/setup.js'
+import {ensureClass,refreshArtwork} from '../src/wallet/setup.js'
 import {readFileSync} from 'node:fs'
 import sharp from 'sharp'
 import {hero,logo} from '../src/wallet/images.js'
@@ -23,6 +23,29 @@ test('Wallet artwork uses paths on hosts without fonts and shows each earned sta
   for(const count of [0,7,8])assert.equal(png.equals(await hero(shop,count,1,'test')),false)
 })
 
+test('Artwork refresh checks the class, skips missing cards and never writes QR or points',async()=>{
+  const image=uri=>({sourceUri:{uri}})
+  const template={id:'123.shop',programName:'Example',programLogo:image('logo?r=1&art=2')}
+  const pass={id:'123.card',classId:template.id,heroImage:image('hero?r=1&art=2')}
+  const current={...template,programLogo:image('logo?r=1'),reviewStatus:'approved'}
+  const saved={...pass,heroImage:image('hero?r=1')}
+  const writes=[]
+  const request=async({url,method,data})=>{
+    if(url.endsWith('/missing'))throw Object.assign(Error(),{response:{status:404}})
+    const entry=url.includes('loyaltyClass')?current:saved
+    if(method==='PATCH'){
+      writes.push(Object.keys(data))
+      Object.assign(entry,data)
+      if(entry===current)entry.reviewStatus='APPROVED'
+    }
+    return {data:entry}
+  }
+  for(let i=0;i<2;i++)assert.equal(await refreshArtwork(request,template,[pass,{...pass,id:'missing'}]),1)
+  assert.equal(await refreshArtwork(request,template,[{...pass,heroImage:image('different')}]),0)
+  saved.classId='123.other'
+  await assert.rejects(refreshArtwork(request,template,[pass]),/mismatch/)
+  assert.deepEqual(writes,[['programLogo','reviewStatus'],['heroImage']])
+})
 test('Wallet setup only creates missing classes and confirms a matching class',async()=>{
   const template={id:'123.cafe',programName:'Cafe Loyalty'}
   let found=false
