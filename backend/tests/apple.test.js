@@ -30,7 +30,7 @@ test('iOS entry respects cookies, feature flag, web, manual, bots and Android',a
   assert.equal((await visit(cookie)).headers.get('location'),'/c/'+token)
   assert.equal((await visit(cookie,'?manual=1')).status,200)
   assert.equal((await visit(cookie,'','WhatsApp iPhone')).status,200)
-  assert.equal((await visit(cookie,'','Android')).status,200)
+  assert.equal((await visit(cookie,'','Android')).headers.get('location'),'/c/'+token)
   assert.equal((await db.all('SELECT id FROM cards')).length,1)
   assert.match((await visit('','?web=1')).headers.get('location'),/^\/c\//)
 })
