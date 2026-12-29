@@ -13,6 +13,10 @@ import {seedFor} from '../wallet/images.js'
 import {cookie} from '../config.js'
 import {render} from '../render.js'
 const preview=readFileSync(new URL('../../../frontend/views/preview.html',import.meta.url),'utf8')
+const opening=readFileSync(new URL('../../../frontend/views/join.html',import.meta.url),'utf8')
+// First paint must not depend on the font CDN or a second CSS request.
+const cardStyles=readFileSync(new URL('../../../frontend/public/css/style.css',import.meta.url),'utf8')
+  .replace(/^@import .*$/m,'')
 export async function snapshot(db,token) {
   const id=verify(token)
   if(!id)return
@@ -26,6 +30,10 @@ export function customer(app,db,w,apple) {
   const landing=readFileSync(new URL('../../../frontend/views/landing.html',import.meta.url),'utf8')
   const live=readFileSync(new URL('../../../frontend/views/card.html',import.meta.url),'utf8')
   const pendingClass=slug=>w.enabled&&db.one('SELECT job FROM wallet_jobs WHERE job=?',['shop:'+slug])
+  async function cardState(data){
+    const pending=!!await pendingClass(data.slug)
+    return {...data,apple:apple.enabled,badge,poll:serverless,wallet:w.enabled&&!pending,pending}
+  }
   async function saveGoogle(res,token,c,s){
     try {
       const url=await w.save(s,c)
@@ -82,7 +90,7 @@ export function customer(app,db,w,apple) {
     // TODO: NFC tags will point to this URL later. For now the link is opened by typing it or scanning a normal QR.
     const {slug}=req.params
     if(!/^[a-z0-9-]{1,48}$/.test(slug))return res.sendStatus(404)
-    const shop=await db.one('SELECT entry_mode,name,goal,reward_text FROM shops WHERE id=?',[slug])
+    const shop=await db.one('SELECT entry_mode,name,goal,reward_text,theme,design FROM shops WHERE id=?',[slug])
     if(!shop)return res.status(404).send('Shop not found')
     res.vary('User-Agent').vary('Purpose').vary('Sec-Purpose')
     if(req.method==='HEAD'||/bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|linkedin|imessage|unfurl|embedly|google-inspectiontool|applebot|meta-external/i.test(req.get('user-agent')||'')||
@@ -99,13 +107,12 @@ export function customer(app,db,w,apple) {
       res.cookie(challenge,nonce,{...cookie,maxAge:180000})
       res.set('Referrer-Policy','same-origin')
       const manual=['cross-site','same-site'].includes(req.get('Sec-Fetch-Site'))
-      return res.send(`<!doctype html><html lang="en"><meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Open your card · Phirse</title><link rel="stylesheet" href="/css/style.css">
-        <main><h1>${esc(shop.name)}</h1><form method="post">
-        <input type="hidden" name="proof" value="${until}.${proof(nonce,until)}">
-        <button class="pill" type="submit">Open my loyalty card</button></form></main>
-        ${manual?'':'<script src="/js/join.js" defer></script>'}</html>`)
+      const [bg,ink]=palette(shop)
+      const color=(value,fallback)=>/^#[a-f0-9]{6}$/i.test(value)?value:fallback
+      const template=opening.replace('<!-- auto-submit -->',manual?'':'<script src="/js/join.js?v=2" defer></script>')
+      return res.send(render(template,{...shop,base:color(bg,'#321d14'),ink:color(ink,'#fff2dc'),
+        mode:manual?'manual':'auto',status:manual?'Continue to get your card.':'Opening your card…',
+        proof:until+'.'+proof(nonce,until)}))
     }
     if(req.method==='POST'){
       const nonce=req.cookies[challenge],value=req.body?.proof,site=req.get('Sec-Fetch-Site')
@@ -136,13 +143,23 @@ export function customer(app,db,w,apple) {
       shop.entry_mode==='choice'?{manual:'1'}:shop.entry_mode==='web'?{web:'1'}:{}
     const flow=entry(req.get('user-agent')||'',query,fresh,apple.enabled)
     res.vary('User-Agent')
-    if(flow==='landing'&&fresh&&w.enabled&&/Android/i.test(req.get('user-agent')||'')&&!await pendingClass(slug)){
+    if(flow==='pass')return res.redirect('/pass/'+token+'.pkpass')
+    const web=()=>res.redirect('/c/'+token)
+    if(flow==='web'||flow==='ipad-web')return web()
+    const ua=req.get('user-agent')||''
+    // Preserve automatic Wallet delivery on supported phones. A returning
+    // customer or a browser without a usable pass goes straight to checkout.
+    if(flow==='landing'&&fresh&&/Android/i.test(ua)&&w.enabled&&!await pendingClass(slug)){
       const c=await db.one('SELECT * FROM cards WHERE id=?',[verify(token)])
       const s=await db.one('SELECT * FROM shops WHERE id=?',[slug])
       return saveGoogle(res,token,c,s)
     }
-    if(flow==='pass')return res.redirect('/pass/'+token+'.pkpass')
-    if(flow==='web')return res.redirect('/c/'+token)
+    if(flow==='landing')return web()
+    if(flow==='manual'){
+      const hasChoice=/iPhone|iPad|iPod/i.test(ua)?apple.enabled:
+        (apple.enabled&&/Macintosh/i.test(ua))||(w.enabled&&!await pendingClass(slug))
+      if(!hasChoice)return web()
+    }
     res.send(page(landing,await snapshot(db,token),token).replace('<body ', '<body data-entry="'+flow+'" '))
   }
   app.get('/api/landing/:slug',async(req,res)=>{
@@ -155,13 +172,15 @@ export function customer(app,db,w,apple) {
   app.get('/c/:token',async(req,res)=>{
     const data=await snapshot(db,req.params.token)
     if(!data)return res.status(404).send('Card not found')
-    res.send(page(live,data,req.params.token))
+    const token=req.params.token
+    const [initial,code]=await Promise.all([cardState(data),qr.toDataURL(token,{width:420,margin:4})])
+    const html=render(live,{...data,initial:JSON.stringify(initial),code})
+    res.send(page(html,data,token).replace('<!-- card-styles -->',()=>'<style>'+cardStyles+'</style>'))
   })
   app.get('/api/card/:token',async(req,res)=>{
     const data=await snapshot(db,req.params.token)
     if(!data)return res.sendStatus(404)
-    const pending=await pendingClass(data.slug)
-    res.json({...data,apple:apple.enabled,badge,poll:serverless,wallet:w.enabled&&!pending,pending:!!pending})
+    res.json(await cardState(data))
   })
   app.get('/c/:token/qr.png',async(req,res)=>{
     if(!await snapshot(db,req.params.token))return res.sendStatus(404)
