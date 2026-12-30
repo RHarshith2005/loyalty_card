@@ -1,3 +1,4 @@
+import {showReview} from './reviews/card-review.js'
 import {choose,translate} from './localize.js'
 import {offline} from './offline.js'
 import {themes} from './theme.js'
@@ -130,6 +131,7 @@ async function start(){
   }
   info(data)
   if(live){
+    showReview(data)
     const style=$('#personal')
     const key='theme:'+data.slug
     style.value=localStorage.getItem(key)||''
@@ -173,6 +175,10 @@ async function start(){
       if(!ios&&'wallet' in d&&(d.wallet!==data.wallet||d.walletTest!==data.walletTest||d.pending!==data.pending)){
         googleWallet(d)
         data={...data,wallet:d.wallet,walletTest:d.walletTest,pending:d.pending}
+      }
+      if(data.reviews!==d.reviews||d.stamps>data.stamps){
+        showReview(d,d.stamps>data.stamps&&d.card_number===data.card_number)
+        data.reviews=d.reviews
       }
       if(data.stamps===d.stamps&&data.card_number===d.card_number&&data.revision===d.revision)return
       const previous=data

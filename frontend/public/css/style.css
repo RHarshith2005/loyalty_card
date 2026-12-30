@@ -226,3 +226,8 @@ body.landing,body.live{min-height:100dvh;padding:env(safe-area-inset-top,0) env(
 #mount .photo{inset:0;background:var(--art) center/cover;opacity:.46;z-index:-1}
 #mount .glyph{font-size:8cqw;line-height:1.25}
 #mount .welcome{white-space:nowrap}
+#card-review{margin:16px auto 8px;max-width:360px;border-radius:18px;border:1px solid var(--line);background:var(--panel);padding:6px 12px}
+#card-review a{display:block;padding:13px 0;color:var(--text);font-size:15px;font-weight:600;text-decoration:underline;text-underline-offset:4px}
+#card-review div{padding:10px 0 4px}
+#card-review button{font-size:14px;color:var(--text);text-decoration:underline;min-height:40px;margin-left:12px}
+#card-review:has(div:not([hidden])){outline:2px solid var(--rust);outline-offset:2px}

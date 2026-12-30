@@ -14,7 +14,8 @@
   <a id="wallet" href="{{walletLink}}" class="primary" aria-describedby="wallet-hint">Add to Google Wallet</a>
   <small id="wallet-hint" role="status">{{walletHint}}</small>
 </div>
-<div class="utility"><button id="make-code">Get checkout code</button><button id="keep-qr">Save QR offline</button></div><output id="temporary" aria-live="polite"></output><details id="preferences"><summary>Web card style</summary>
+<div class="utility"><button id="make-code">Get checkout code</button><button id="keep-qr">Save QR offline</button></div><output id="temporary" aria-live="polite"></output><div id="card-review" hidden><div aria-live="polite" hidden><strong></strong><button type="button"></button></div><a target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"></a></div>
+<details id="preferences"><summary>Web card style</summary>
 <label>Choose a theme for this device<select id="personal">
 <option value="">Use the shop theme</option><option value="chai">Chai</option>
 <option value="rose">Rose</option><option value="mint">Mint</option><option value="aurora">Aurora</option>

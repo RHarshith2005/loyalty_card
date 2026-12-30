@@ -1,0 +1,29 @@
+#reviews{margin:28px 0 48px;overflow-wrap:anywhere}
+.review-title,.review-copy,.review-actions,.review-switch{display:flex;align-items:center;gap:12px}
+.review-title{justify-content:space-between}
+.review-title h2{margin:4px 0;font-size:clamp(31px,4vw,46px)}
+.review-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:18px;background:#153e33;color:#fff7e6;margin:20px 0 8px;padding:18px 0}
+.review-counts div{padding:0 clamp(10px,2vw,26px);border-right:1px solid #ffffff38}
+.review-counts div:last-child{border:0}
+.review-counts strong{display:block;font:32px var(--serif)}
+.review-counts span{font-size:13px}
+.review-note,#reviews p,#new-services p{font-size:14px;line-height:1.55}
+.review-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;margin-top:24px;align-items:start}
+.review-box,#reviews form{border:1px solid var(--line);border-radius:20px;padding:clamp(16px,2.2vw,28px);background:var(--panel);min-width:0}
+#reviews h3{font:28px var(--serif);margin:0 0 14px}
+#reviews form{margin-bottom:18px}
+#reviews label,#new-services label{display:block;margin:14px 0;min-width:0}
+#reviews :is(input,select),#new-services :is(input,select){width:100%;max-width:100%}
+#reviews input[readonly]{font-size:14px}
+#reviews small,#new-services small{display:block;text-align:left;font-size:13px;line-height:1.6;margin:8px 0}
+#reviews [data-test-link],#new-services [data-test-link]{font-size:14px;color:var(--rust);text-decoration:underline;text-underline-offset:4px}
+[data-link-error]{color:#963e21}
+#reviews form p:last-child{margin-bottom:0}
+.review-empty{background:#e3efe6;color:#153e33}
+.review-art canvas{display:block;width:min(100%,290px);height:auto;border-radius:8px;box-shadow:0 8px 22px #193d321a;margin:20px auto}
+#reviews .review-switch{display:flex;font-size:14px}
+#reviews .review-switch input{width:18px;height:18px;flex:none;margin:0}
+.review-actions{flex-wrap:wrap}
+.review-actions button,.review-copy button{white-space:nowrap}
+#reviews .review-copy input{margin:0}
+@media(max-width:780px){.review-layout{grid-template-columns:minmax(0,1fr)}.review-counts span{font-size:12px}.review-title{flex-wrap:wrap}}

@@ -117,7 +117,7 @@ export function studio(app,db,form){
     res.type('webp').set('Cache-Control','public,max-age=300').send(Buffer.from(row.artwork.split(',')[1],'base64'))
   })
   app.get('/businesses',async(req,res)=>{
-    const shops=await db.all('SELECT id,name,address,profile,manual,trial_end,paid_until,grace,goal,reward_text FROM shops ORDER BY name')
+    const shops=await db.all("SELECT id,name,address,profile,manual,trial_end,paid_until,grace,goal,reward_text FROM shops s WHERE NOT EXISTS (SELECT 1 FROM studio WHERE id='review:' || s.id AND shop_id=s.id AND kind='review-settings' AND name='reviews') ORDER BY name")
     const rows=shops.filter(s=>unpack(s.profile).listed&&!lifecycle(s).blocked)
     const html=rows.map(({name,address,reward_text,goal,id})=>render(listing,{name,address,reward_text,goal,id})).join('')
     res.send(directory.replace('{{listings}}',()=>html||'No public listings yet.'))

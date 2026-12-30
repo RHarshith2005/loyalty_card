@@ -71,7 +71,7 @@ export async function build(db,w=wallet(db),apple=appleSettings(),firebase=fireb
     next()
   })
   app.use('/api',limiter({skip:req=>req.method==='GET'&&req.path.startsWith('/card/'),...sharedStore(db,'api'),limit:180,windowMs:60000,message:{error:'Please wait a minute.'}}))
-  app.use(['/c','/staff','/businesses','/admin','/hq'],limiter({...sharedStore(db,'pages'),limit:150,windowMs:60000}))
+  app.use(['/review','/c','/staff','/businesses','/admin','/hq'],limiter({...sharedStore(db,'pages'),limit:150,windowMs:60000}))
   app.use('/api/card',limiter({...sharedStore(db,'balance'),limit:1200,windowMs:60000}))
   app.use((req,res,next)=>{
     if(req.method==='POST'&&/^\/s\/[^/]+\/?$/i.test(req.path)&&req.is('application/x-www-form-urlencoded')){

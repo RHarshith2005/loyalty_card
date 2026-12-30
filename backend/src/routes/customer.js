@@ -1,3 +1,4 @@
+import {reviewModeSQL,reviewsOnly} from '../reviews/review-settings.js'
 import {effective,deadline} from '../loyalty/program.js'
 import {lock,lifecycle} from '../loyalty/business.js'
 import {readFileSync,existsSync} from 'node:fs'
@@ -21,9 +22,10 @@ export async function snapshot(db,token) {
   const id=verify(token)
   if(!id)return
   const row=await db.one(`SELECT c.updated_at,c.stamps,c.card_number,c.completed_count,c.state,s.name,s.id as slug,
+    CASE WHEN s.manual IS NULL AND ${reviewModeSQL} IN ('reviews','both') THEN 1 ELSE 0 END AS reviews,
     s.theme,s.design,s.rules,c.valid_until,s.artwork IS NOT NULL AS has_art,s.goal,s.accent_word,s.reward_text,s.revision,s.logo_url IS NOT NULL AS has_logo
     FROM cards c JOIN shops s ON s.id=c.shop_id WHERE c.id=?`,[id])
-  if(row)return {...effective(row),design:JSON.parse(row.design||'{}'),rules:JSON.parse(row.rules||'{}'),seed:seedFor(id)}
+  if(row)return {...effective(row),reviews:!!row.reviews,design:JSON.parse(row.design||'{}'),rules:JSON.parse(row.rules||'{}'),seed:seedFor(id)}
 }
 export function customer(app,db,w,apple) {
   const badge=existsSync(new URL('../../../frontend/public/apple-wallet.svg',import.meta.url))
@@ -91,10 +93,10 @@ export function customer(app,db,w,apple) {
   app.get('/s/:slug',join,openCard)
   app.post('/s/:slug',issue,openCard)
   async function openCard(req,res){
-    // TODO: NFC tags will point to this URL later. For now the link is opened by typing it or scanning a normal QR.
+    // Existing card holders keep access even when new membership is switched off.
     const {slug}=req.params
     if(!/^[a-z0-9-]{1,48}$/.test(slug))return res.sendStatus(404)
-    const shop=await db.one('SELECT entry_mode,name,goal,reward_text,theme,design FROM shops WHERE id=?',[slug])
+    const shop=await db.one(`SELECT entry_mode,name,goal,reward_text,theme,design,${reviewModeSQL} AS service FROM shops s WHERE s.id=?`,[slug])
     if(!shop)return res.status(404).send('Shop not found')
     res.vary('User-Agent').vary('Purpose').vary('Sec-Purpose')
     if(req.method==='HEAD'||/bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|linkedin|imessage|unfurl|embedly|google-inspectiontool|applebot|meta-external/i.test(req.get('user-agent')||'')||
@@ -104,6 +106,7 @@ export function customer(app,db,w,apple) {
     const name='card_'+slug
     let token=req.cookies[name]
     const fresh=(await snapshot(db,token))?.slug!==slug
+    if(fresh&&shop.service==='reviews')return res.redirect(303,'/review/'+slug+'/qr')
     const challenge='join_'+slug,now=Date.now()
     const proof=(nonce,until)=>digest(['issue',slug,nonce,until].join(':'))
     if(fresh&&req.method==='GET'){
@@ -130,7 +133,7 @@ export function customer(app,db,w,apple) {
       const id=newId()
       const issued=await db.tx(async q=>{
         const s=await q.one('SELECT * FROM shops WHERE id=?'+lock(db),[slug])
-        if(!s||lifecycle(s).blocked)return false
+        if(!s||lifecycle(s).blocked||await reviewsOnly(q,slug))return false
         const once=digest('joined:'+req.cookies[challenge])
         if(!await q.one('INSERT INTO rate_buckets(bucket,hits,expires) VALUES(?,1,?) ON CONFLICT DO NOTHING RETURNING hits',[once,now+180000]))return null
         const rules=JSON.parse(s.rules||'{}')

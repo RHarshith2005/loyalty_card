@@ -285,6 +285,65 @@ test('provider OTP, replay prevention, session and CSRF',async t=>{
   assert.equal((await get('/api/admin',cookie(r))).status,401)
   assert.equal(otp(Buffer.from('12345678901234567890').toString('hex'),1),'287082')
 })
+test('Google reviews are optional, scoped, counted separately and independent of rewards',async t=>{
+  const {db,get,hqGet,post,login,base}=await setup(t)
+  const edit=(body,key=adminKey,id='noor-cafe')=>post('admin/reviews/'+id,body,'',key)
+  const link='https://g.page/r/TestCafe123/review'
+  const read=async()=> (await (await hqGet('/api/admin')).json()).shops.find(s=>s.id==='noor-cafe').reviews
+  const follow=(source,options)=>fetch(base+'/review/noor-cafe/'+source,{...options,redirect:'manual'})
+  const owner=randomUUID(),key='phirse_owner='+owner
+  await db.all("INSERT INTO sessions(sid,role,shop_id,expires) VALUES(?,'owner','noor-cafe',?)",[sid(owner),Date.now()+60000])
+  const staff=cookie(await login('4321'))
+  const c=cookie(await get('/s/noor-cafe'))
+  const {token}=await (await get('/api/landing/noor-cafe',c)).json()
+  const card=async()=> (await get('/api/card/'+token)).json()
+  assert.equal((await follow('qr')).status,404)
+  assert.equal((await card()).reviews,false)
+  assert.equal((await edit({url:link,version:0},key)).status,403)
+  const enable={mode:'both',url:link,version:0}
+  for(const url of ['https://example.com','https://g.page.bad/r/t/review','https://g.page@evil.test/r/t/review','https://g.page/r/t/review?next=bad','http://g.page/r/id/review','https://www.google.com/url?q=evil']){
+    assert.equal((await edit({...enable,url})).status,400)
+  }
+  assert.equal((await edit(enable)).status,204)
+  assert.equal((await edit(enable)).status,409)
+  assert.equal((await card()).reviews,true)
+  assert.equal((await follow('other')).status,404)
+  assert.equal((await follow('qr',{method:'HEAD'})).status,302)
+  await follow('qr',{headers:{purpose:'prefetch'}})
+  for(const source of ['qr','nfc','card']){
+    const response=await follow(source)
+    assert.equal(response.status,302)
+    assert.equal(response.headers.get('location'),link)
+    assert.equal(response.headers.get('referrer-policy'),'no-referrer')
+  }
+  const {counts,version}=await read()
+  assert.deepEqual(counts,{qr:1,nfc:1,card:1})
+  assert.equal((await card()).stamps,0)
+  assert.equal((await edit({version,url:link},key,'other-cafe')).status,403)
+  assert.equal((await edit({...enable,mode:'reviews',version},key)).status,403)
+  const url='https://search.google.com/local/writereview?placeid=ChIJTestCafe'
+  assert.equal((await edit({version,url},key)).status,204)
+  assert.equal((await follow('qr')).headers.get('location'),url)
+  assert.equal((await edit({version:(await read()).version,mode:'reviews',url})).status,204)
+  assert.equal((await get('/s/noor-cafe')).headers.get('location'),'/review/noor-cafe/qr')
+  assert.equal((await get('/s/noor-cafe',c)).headers.get('location'),'/c/'+token)
+  assert.equal((await post('stamp',{token},staff)).status,409)
+  assert.equal((await db.one('SELECT count(*) AS n FROM cards')).n,1)
+  assert.equal((await edit({version:(await read()).version,mode:'loyalty',url:''})).status,204)
+  assert.equal((await follow('qr')).status,404)
+  assert.equal((await card()).reviews,false)
+  assert.equal((await post('stamp',{token},staff)).status,200)
+})
+
+test('new businesses can publish reviews only from setup',async t=>{
+  const {post,get}=await setup(t)
+  const reviews={mode:'reviews',url:'https://g.page/r/Oak123/review'}
+  const result=await post('admin',{id:'oak-reviews',original:null,name:'Oak Café',accent_word:'',goal:8,theme:'chai',
+    reward_text:'Coffee',pin:'562417',lat:null,lng:null,logo:null,cooldown_minutes:60,reviews},'',adminKey)
+  assert.equal(result.status,200)
+  assert.equal((await get('/s/oak-reviews')).headers.get('location'),'/review/oak-reviews/qr')
+})
+
 test('billing renews once under contention and protects receipt ownership',async t=>{
   const {post,db,hqGet,get}=await setup(t)
   const dashboard=async()=> (await hqGet('/api/admin')).json()

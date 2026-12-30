@@ -1,3 +1,4 @@
+import {serviceLabel} from './reviews/review-dashboard.js'
 import {billingReport} from './billing.js'
 import {esc,palette} from './theme.js'
 
@@ -40,7 +41,7 @@ export function businessRow(s){
   const [bg,ink,accent]=palette(s)
   const logo=s.has_logo?'<img alt="" src="/img/logo/'+s.id+'.png?r='+s.revision+'" loading="lazy">':esc(s.name[0])
   return `<article class="business"><div class="identity"><span class="avatar" style="background:linear-gradient(135deg,${bg},${accent});color:${ink}">${logo}</span>
-    <div><strong>${esc(s.name)}</strong><small>${esc(s.profile.category||'Business')} · /${esc(s.id)}</small></div></div>
+    <div><strong>${esc(s.name)}</strong><small>${esc(s.profile.category||'Business')} · /${esc(s.id)}${s.reviews.mode==='loyalty'?'':' · '+serviceLabel(s.reviews.mode)}</small></div></div>
     <div><b class="badge" data-state="${s.status}">${s.status}</b></div>
     <div>${s.cards}<small>Cards issued</small></div><div>${s.stamps}<small>Stamps today</small></div>
     <div>${esc(s.plan)}<small class="${s.due?'due':''}">${s.due?'Renewal due · ':''}${s.end||'No end date'}</small></div>
@@ -56,6 +57,9 @@ export function review(d,plan){
     ['Redemption',r.repeat?'Repeatable':'One per cardholder'],['Staff PIN',d.pin?'Set':'Required'],
     ['Subscription',plan.plan+' · ₹'+plan.monthly+' / '+(plan.cycle==='yearly'?'year':'month')],['Setup','₹'+plan.setup],
     ['Trial through',plan.trial_end],['Paid through',plan.paid_until||'No payment yet']]
+  if(d.reviews?.mode==='reviews')rows.splice(5,6)
+  rows.splice(1,0,['Services',serviceLabel(d.reviews?.mode)])
+  if(d.reviews?.url)rows.push(['Google reviews',d.reviews.url])
   return '<dl>'+rows.map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl><small>Publishing activates the customer link and generates a private owner invitation. Download both QR codes in Counter setup.</small>'
 }
 export function customers(cards,when){

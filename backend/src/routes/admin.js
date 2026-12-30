@@ -1,3 +1,5 @@
+import {reviewRoutes} from '../reviews/review-routes.js'
+import {attachReviews,reviewSettings,saveReviews} from '../reviews/review-settings.js'
 import {studio,profile,design,rules,artwork,unpack,archive,decodeArt,decodeLogo} from './studio.js'
 import {subscription,totals} from '../loyalty/billing.js'
 import {receiptPdf} from '../loyalty/receipt.js'
@@ -19,7 +21,7 @@ const loginPage=readFileSync(new URL('../../../frontend/views/firebase.html',imp
 const dashboard=readFileSync(new URL('../../../frontend/views/admin.html',import.meta.url),'utf8')
 const text=z.string().trim().min(1).max(40)
 const fields=z.object({
-  restore:z.uuid().optional(),profile:profile.optional(),design:design.optional(),rules:rules.optional(),artwork:artwork.optional(),
+  reviews:reviewSettings.optional(),restore:z.uuid().optional(),profile:profile.optional(),design:design.optional(),rules:rules.optional(),artwork:artwork.optional(),
   revision:z.number().int().optional(),draft:z.uuid().optional(),
   terms:plan.optional(),entry_mode:z.enum(['auto','choice','web']).optional(),staff_style:z.boolean().optional(),
   address:z.string().trim().max(180).optional(),id:slug,original:slug.nullable(),name:text,accent_word:z.string().trim().max(40),
@@ -40,6 +42,7 @@ export function admin(app,db,w,apple){
     })
   }
   app.use('/api/admin',protect(db))
+  reviewRoutes(app,db)
   studio(app,db,fields)
   team(app,db)
   app.post('/api/admin/sync',async(req,res)=>{
@@ -95,6 +98,7 @@ export function admin(app,db,w,apple){
       (SELECT count(*) FROM stamp_log WHERE shop_id=s.id AND action='stamp' AND undone=0 AND at>=?) AS stamps,
       (SELECT count(*) FROM stamp_log WHERE shop_id=s.id AND action='redeem') AS rewards
       FROM shops s ${req.operator?'':'WHERE s.id=?'} ORDER BY name`,[start,start,today(),...scope])
+    await attachReviews(db,shops,scope)
     const log=await db.all(`SELECT shop_id,action,reason,at,undone,(SELECT name FROM cashiers c WHERE c.shop_id=stamp_log.shop_id AND c.id=cashier_id) AS cashier FROM stamp_log ${req.operator?'':'WHERE shop_id=?'} ORDER BY id DESC LIMIT 50`,scope)
     const pending=req.operator?await db.one('SELECT (SELECT count(*) FROM wallet_jobs)+(SELECT count(*) FROM apple_jobs) AS total'):null
     const payments=await db.all("SELECT id,shop_id,amount,method,note,at,paid_until FROM payments "+(req.operator?'':'WHERE shop_id=?')+" ORDER BY id DESC",scope)
@@ -126,6 +130,7 @@ export function admin(app,db,w,apple){
     if(d.rules?.welcome>=d.goal)return res.status(400).json({error:'Welcome stamps must be less than the goal.'})
     if(!req.operator&&(d.original!==req.owned||d.id!==req.owned))
       return res.status(403).json({error:'This key only manages its own shop.'})
+    if(d.reviews&&(d.original||!req.operator))return res.sendStatus(403)
     if(!req.operator&&(d.terms||d.profile||d.draft||d.restore))return res.sendStatus(403)
     let link
     const hash=d.pin?await bcrypt.hash(d.pin,12):null
@@ -168,6 +173,7 @@ export function admin(app,db,w,apple){
       await q.all('UPDATE shops SET address=?,entry_mode=?,staff_style=? WHERE id=?',
         [address,d.entry_mode??old?.entry_mode??'auto',Number(d.staff_style??old?.staff_style??0),d.id])
       if(!old){
+        if(d.reviews&&d.reviews.mode!=='loyalty')await saveReviews(q,d.id,d.reviews)
         await subscribe(q,d.id,d.terms||initial())
         link=base+'/admin#invite='+await invite(q,d.id)
       }

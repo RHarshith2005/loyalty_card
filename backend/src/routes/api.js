@@ -1,3 +1,4 @@
+import {reviewsOnly} from '../reviews/review-settings.js'
 import {effective,deadline} from '../loyalty/program.js'
 import {randomInt} from 'node:crypto'
 import {rateLimit} from 'express-rate-limit'
@@ -81,7 +82,7 @@ export async function apply(db,w,shop,id,action,apple,amount,requestId,sid) {
       await q.all("INSERT INTO stamp_log(shop_id,action,reason,at) VALUES(?,'refused',?,?)",[shop.id,'Card unavailable at this shop',new Date().toISOString()])
       return {error:'This card belongs to another shop'}
     }
-    const next=action==='stamp'&&lifecycle(shop).blocked&&card?.state!=='reward_ready'?
+    const next=action==='stamp'&&card?.state!=='reward_ready'&&(lifecycle(shop).blocked||await reviewsOnly(q,shop.id))?
       {error:'Stamps paused. Existing rewards can still be redeemed.'}:transition(card,shop,action,Date.now(),amount)
     if(next.minimum&&amount===undefined)return next
     // The shop row lock serializes both terminals. Never consume a key on a declined sale.

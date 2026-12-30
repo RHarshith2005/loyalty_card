@@ -1,3 +1,5 @@
+import {reviewPanel,reviewInputs,validSettings} from './reviews/review-dashboard.js'
+let readServices
 import {showBilling,homeBilling,downloadReceipt,rupees} from './billing.js'
 import {visualQR} from './visual-qr.js'
 import {csv} from './export.js'
@@ -40,7 +42,7 @@ async function api(path,body){
 function read(){
   const d=Object.fromEntries(new FormData(editor))
   for(const name of ['goal','cooldown_minutes','lat','lng'])d[name]=d[name]===''?null:Number(d[name])
-  return {...d,...(provider?{profile:values('profile')}:{}),design:values('design'),rules:values('rules'),
+  return {...d,...(!current&&readServices?{reviews:readServices()}:{}),...(provider?{profile:values('profile')}:{}),design:values('design'),rules:values('rules'),
     artwork:$('#remove-art').checked?'':artwork,revision:current?.revision,draft:draftId,staff_style:$('#staff-style').checked,original:current?.id||null,logo:$('#remove').checked?'':logo}
 }
 function preview(){
@@ -73,6 +75,8 @@ function edit(s,seed){
   $('#simulate').value=3
   $('#flip-preview').textContent='Show stamps'
   const initial=s||{goal:8,cooldown_minutes:settings.cooldown,reward_text:'Free coffee',...seed}
+  readServices=s?null:reviewInputs($('#new-services div'),initial.reviews)
+  $('#new-services').hidden=!!s
   for(const k of ['profile','design','rules'])fill(k,initial[k])
   $('#tools').hidden=!provider
   $('#history').replaceChildren()
@@ -205,7 +209,7 @@ editor.onsubmit=async e=>{
     const result=await api('admin',data)
     if(result.sync)api('admin/sync',{id:data.id}).catch(()=>{})
     changed=false
-    if(result.link)tab=4
+    if(result.link)tab=data.reviews?.mode==='reviews'?8:4
     await refresh(data.id)
     if(result.link)showInvite(result.link)
     say(result.link?'Published. Copy the owner invitation now.':'Changes saved')
@@ -267,7 +271,7 @@ function terms(root){
 const steps=['Business','Card design','Rewards','Access','Subscription','Review']
 function group(el){
   if(el.id==='wizard-plan')return 4
-  if(el.id==='company'||el.id==='permalink')return 0
+  if(el.id==='company'||el.id==='permalink'||el.id==='new-services')return 0
   if(el.id==='program')return 2
   if(el.id==='review')return 5
   const name=el.querySelector('input,select')?.name
@@ -278,6 +282,7 @@ function group(el){
 }
 function validate(){
   const d=read()
+  if(!current&&!validSettings(d.reviews,say))return false
   if(d.profile&&[d.profile.website,d.profile.instagram,d.profile.maps].some(v=>v&&!/^https?:\/\//i.test(v))){say('Use links beginning with https:// or http://.');return false}
   if(!current&&step===4){
     const p=terms($('#wizard-plan'))
@@ -291,6 +296,7 @@ function validate(){
   return true
 }
 function wizard(n){
+  if(n===2&&!current&&readServices?.().mode==='reviews')n=step===3?1:3
   step=n
   $('#steps').hidden=!!current
   $('#steps').innerHTML=steps.map((s,i)=>'<span class="'+(i===n?'here':i<n?'done':'')+'">'+(i+1)+' · '+s+'</span>').join('')
@@ -436,7 +442,9 @@ async function openShop(s,seed,id,active=0){
   $('#duplicate').hidden=!s||!provider
   $('#selected').textContent=s?s.name:id?'Resume draft':'Add business'
   $('#wizard-plan').innerHTML=s?'':planForm(seed?.terms||settings.overview.initial)
-  for(const k of ['tabs','home-panel','billing','cashiers','poster','customers'])$('#'+k).hidden=true
+  $('#counter').append($('#access'))
+  $('#reviews').replaceChildren()
+  for(const k of ['reviews','review-access','tabs','home-panel','billing','cashiers','poster','customers'])$('#'+k).hidden=true
   $('#design').hidden=!!s
   editor.hidden=$('aside').hidden=false
   edit(s,seed)
@@ -470,7 +478,16 @@ function ownerView(s,details){
   }
   const tabs=['Home','Card design','Reward rules','Staff','Counter setup','Billing']
   if(provider)tabs.push('Profile','Customers')
-  const order=provider?[0,6,1,2,7,3,4,5]:[0,1,2,3,4,5]
+  tabs[8]='Google Reviews'
+  const only=s.reviews.mode==='reviews'
+  const order=provider?[0,6,1,2,7,3,4,8,5]:[0,1,2,3,4,5]
+  if(!provider&&s.reviews.mode!=='loyalty')order.splice(5,0,8)
+  if(only){
+    const keep=[8,...(provider?[6]:[]),...(Number(s.cards)?[0,3,...(provider?[7]:[])]:[]),5]
+    order.splice(0,order.length,...keep)
+    $('#review-access').append($('#access'))
+  }
+  if(!order.includes(tab))tab=order[0]
   $('#tabs').innerHTML=order.map(i=>'<button data-tab="'+i+'">'+tabs[i]+'</button>').join('')
   $('#home-panel').innerHTML=`<div class="row"><h2>Visits & rewards</h2><button id="export">Export CSV ↓</button></div>
     <div class="billing-grid">${reports.map(r=>`<article><h3>Last ${r.days} days</h3>
@@ -499,7 +516,12 @@ function ownerView(s,details){
       wizard(0)
       if(provider)$('#history').innerHTML=details.history.map(h=>'<button type="button" data-apply="'+h.id+'">'+esc(h.name)+'</button>').join('')
     }
+    if(i===8&&(tab!==8||!$('#reviews').firstChild)){
+      reviewPanel($('#reviews'),s,{provider,api,refresh,say,origin:settings.origin||location.origin,dirty:v=>{changed=v}})
+    }
     tab=i
+    $('#reviews').hidden=i!==8
+    $('#review-access').hidden=!only||!provider||i!==8
     $('#customers').hidden=i!==7
     $('#permalink').hidden=i!==6
     for(const [n,b] of $('#tabs').querySelectorAll('button').entries())b.setAttribute('aria-pressed',String(i===order[n]))
@@ -508,7 +530,7 @@ function ownerView(s,details){
     $('#poster').hidden=i!==4
     if(i===4&&!$('#poster').firstChild)visualQR($('#poster'),s)
     $('#cashiers').hidden=i!==3
-    $('#design').hidden=[0,5,7].includes(i)
+    $('#design').hidden=[0,5,7,8].includes(i)
     editor.hidden=i===4
     $('#counter').hidden=i!==4
     $('aside').hidden=i===3||i===6
@@ -516,7 +538,7 @@ function ownerView(s,details){
     $('#editor h2').textContent=tabs[i]
     for(const el of editor.querySelectorAll(':scope > label,:scope > fieldset')){
       const section=group(el)
-      el.hidden=el.id==='starters'||el.id==='company'&&!provider||(section===0?(provider?i!==6:i!==1):i!==section)
+      el.hidden=el.id==='starters'||el.id==='new-services'||el.id==='company'&&!provider||(section===0?(provider?i!==6:i!==1):i!==section)
     }
   }
   for(const [i,b] of $('#tabs').querySelectorAll('button').entries())b.onclick=()=>select(order[i])

@@ -1,17 +1,19 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Phirse · Shop studio</title><link rel="icon" href="/phirse.svg"><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/admin.css"><link rel="stylesheet" href="/css/visual-qr.css"><script type="module" src="/js/admin.js"></script>
+<title>Phirse · Shop studio</title><link rel="icon" href="/phirse.svg"><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/admin.css"><link rel="stylesheet" href="/css/visual-qr.css"><link rel="stylesheet" href="/css/google-reviews.css"><script type="module" src="/js/admin.js"></script>
 <body><header><a class="brand" href="/"><img src="/phirse.svg" alt="">Phirse</a><strong id="portal"></strong><button id="exit" hidden>Sign out</button></header>
 <div id="studio" hidden><div id="dash"><div class="row intro-row"><div><span class="kicker">Provider overview</span><h2 id="heading">Your businesses</h2></div><button class="primary" id="add">＋ Add business</button></div>
 <div id="metrics"></div><div id="library" hidden></div><nav id="sections" aria-label="Provider dashboard"><button aria-pressed="true">Businesses</button><button>Analytics</button><button>Subscriptions</button><button>Payments</button></nav><div id="report" hidden></div><div id="portfolio"><div id="filters"><input type="search" placeholder="Search…" aria-label="Search businesses"><select aria-label="Filter by status"><option value="">All statuses</option><option>active</option><option>trial</option><option>grace</option><option>paused</option><option>archived</option></select></div>
 <div id="shops"></div></div><small id="sync"></small><details id="audit"><summary>Provider activity</summary><div></div></details></div>
 <div id="workspace" hidden><button id="back-list">← All businesses</button><button id="duplicate" hidden>Duplicate setup</button>
 <h2 id="selected"></h2><div id="tabs"></div><div id="home-panel"></div>
+<div id="reviews" hidden></div><div id="review-access" hidden></div>
 <div id="steps"></div><div id="poster" hidden></div><section id="design"><form id="editor"><h2 class="wide">Card details</h2>
 <fieldset class="wide" id="starters"><legend>Start with a preset</legend>
 <button type="button" data-template="chai">Tea stall</button><button type="button" data-template="rose">Bakery</button><button type="button" data-template="mint">Juice bar</button><button type="button" data-template="aurora">Coffee bar</button>
 <button type="button" data-template="salon">Salon</button><button type="button" data-template="pizza">Pizzeria</button><button type="button" data-template="auto">Car wash</button><div id="my-templates"></div><small>Sets the theme, reward and stamp goal. You can edit each one.</small></fieldset>
 <label>Business name<input placeholder="e.g. Willow Coffee" name="name" maxlength="40" required></label><label>Permanent link ID<input name="id" pattern="[a-z0-9]+(\x2D[a-z0-9]+)*" maxlength="48" required></label>
 <small class="wide" id="permalink"></small>
+<fieldset class="wide" id="new-services"><legend>Phirse services</legend><div></div></fieldset>
 <fieldset class="wide fields" id="company"><legend>Company profile</legend>
 <label>Category<input data-profile="category" list="industries" maxlength="100" placeholder="Café, salon, retail…"></label>
 <datalist id="industries"><option>Café</option><option>Restaurant</option><option>Bakery</option><option>Salon</option><option>Retail</option><option>Car wash</option><option>Fitness</option></datalist>
