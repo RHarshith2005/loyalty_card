@@ -1,3 +1,4 @@
+import {reportFailure,traceRequest} from './monitoring/sentry.js'
 import {publicDir,viewsDir} from './paths.js'
 import {expireBalances} from './loyalty/expiry.js'
 import {alertOperator} from './alert.js'
@@ -50,6 +51,7 @@ export async function build(db,w=wallet(db),apple=appleSettings(),firebase=fireb
   if(!production)app.get('/demo.html',(_,res)=>res.sendFile('demo.html',{root:publicDir}))
   harden(app)
   app.use(express.static(publicDir,{index:false}))
+  app.use(traceRequest)
   if(!production)app.get('/qr-studio',(_,res)=>res.sendFile('qr-preview.html',{root:viewsDir}))
   app.use(cookieParser())
   app.param('slug',(req,res,next,value)=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)&&value.length<=48?next():res.sendStatus(404))
@@ -135,8 +137,9 @@ export async function build(db,w=wallet(db),apple=appleSettings(),firebase=fireb
   hq(app,db)
   admin(app,db,w,apple)
   app.use(async(err,req,res,next)=>{
-    if(res.headersSent)return next(err)
     const invalid=err.name==='ZodError'||[400,413].includes(err.status)
+    if(!invalid&&!res.headersSent)reportFailure(err,req)
+    if(res.headersSent)return next(err)
     if(!invalid){console.error('Request failed');await alertOperator('Application error')}
     res.status(invalid?400:500).json({error:invalid?'Check the details and try again.':'Could not complete this request.'})
   })
@@ -171,6 +174,7 @@ deployment.use(async(req,res,next)=>{
     const handler=await active
     return handler(req,res,next)
   }catch(error){
+    reportFailure(error,req,'startup')
     await alertOperator('Database initialization failed')
     // Only log diagnostic categories. Driver errors may contain private connection details.
     const code=/^[A-Z0-9_]{3,48}$/.test(error.code||'')?error.code:'INITIALIZATION'
@@ -184,6 +188,7 @@ deployment.use(async(req,res,next)=>{
   }
 })
 deployment.use((err,req,res,next)=>{
+  if(err.status!==400)reportFailure(err,req)
   if(res.headersSent)return res.end()
   res.status(err.status===400?400:500).json({error:'Unable to complete request.'})
 })
