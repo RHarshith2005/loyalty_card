@@ -1,4 +1,7 @@
 import {studio,profile,design,rules,artwork,unpack,archive,decodeArt,decodeLogo} from './studio.js'
+import {subscription,totals} from '../loyalty/billing.js'
+import {receiptPdf} from '../loyalty/receipt.js'
+import {offer,publicContacts} from '../loyalty/plans.js'
 import {team,report,pinIndex} from './team.js'
 import {session} from './api.js'
 import {changed} from '../wallet/apns.js'
@@ -73,6 +76,13 @@ export function admin(app,db,w,apple){
     if(!allowed)return res.status(403).json({error:'Permission changed. Please sign in again.'})
     res.json({ok:true,sync:serverless&&(w.enabled||apple.enabled)})
   })
+  app.get('/api/admin/receipts/:id',async(req,res)=>{
+    const id=z.string().regex(/^[1-9]\d{0,17}$/).parse(req.params.id)
+    const payment=await db.one('SELECT id,shop_id,amount,method,at,paid_until FROM payments WHERE id=?'+
+      (req.operator?'':' AND shop_id=?'),req.operator?[id]:[id,req.owned])
+    if(!payment)return res.sendStatus(404)
+    res.set('Cache-Control','private, no-store').attachment('Phirse-PH-'+id+'.pdf').send(receiptPdf(payment))
+  })
   app.get('/api/admin',async(req,res)=>{
     const scope=req.operator?[]:[req.owned]
     const start=new Date(Date.parse(today())-29*86400000).toISOString()
@@ -87,11 +97,19 @@ export function admin(app,db,w,apple){
       FROM shops s ${req.operator?'':'WHERE s.id=?'} ORDER BY name`,[start,start,today(),...scope])
     const log=await db.all(`SELECT shop_id,action,reason,at,undone,(SELECT name FROM cashiers c WHERE c.shop_id=stamp_log.shop_id AND c.id=cashier_id) AS cashier FROM stamp_log ${req.operator?'':'WHERE shop_id=?'} ORDER BY id DESC LIMIT 50`,scope)
     const pending=req.operator?await db.one('SELECT (SELECT count(*) FROM wallet_jobs)+(SELECT count(*) FROM apple_jobs) AS total'):null
-    const payments=await db.all("SELECT shop_id,amount,method,note,at,paid_until FROM payments "+(req.operator?'':'WHERE shop_id=?')+" ORDER BY id DESC",scope)
+    const payments=await db.all("SELECT id,shop_id,amount,method,note,at,paid_until FROM payments "+(req.operator?'':'WHERE shop_id=?')+" ORDER BY id DESC",scope)
     const owner=req.operator?null:{
       team:await db.all('SELECT id,name,branch,enabled FROM cashiers WHERE shop_id=? ORDER BY enabled DESC,name',[req.owned]),
       reports:[await report(db,req.owned,7),await report(db,req.owned,30)],
       events:await db.all('SELECT event,at FROM audit_log WHERE shop_id=? ORDER BY id DESC LIMIT 25',[req.owned])
+    }
+    const now=Date.now()
+    const latest=new Map()
+    for(const p of payments)if(!latest.has(p.shop_id))latest.set(p.shop_id,p.id)
+    for(const shop of shops){
+      const billing=subscription(shop,latest.get(shop.id),now)
+      if(!req.operator)delete billing.quote
+      Object.assign(shop,lifecycle(shop,now),{billing})
     }
     let overview
     if(req.operator){
@@ -99,9 +117,9 @@ export function admin(app,db,w,apple){
       const history=await db.all('SELECT * FROM audit_log ORDER BY id DESC LIMIT 80')
       const failed=await db.one('SELECT (SELECT count(*) FROM wallet_jobs WHERE attempts>0)+(SELECT count(*) FROM apple_jobs WHERE attempts>0) AS total')
       const library=await db.all("SELECT id,kind,name,at FROM studio WHERE kind IN ('draft','template') ORDER BY at DESC")
-      overview={library,history,failed:Number(failed.total),income:payments.filter(p=>day(Number(p.at)).slice(0,7)===day().slice(0,7)).reduce((a,p)=>a+p.amount,0),initial:initial()}
+      overview={library,history,billing:totals(shops,payments),rates:{monthly:offer.monthly,yearly:offer.yearly},failed:Number(failed.total),income:payments.filter(p=>day(Number(p.at)).slice(0,7)===day().slice(0,7)).reduce((a,p)=>a+p.amount,0),initial:initial()}
     }
-    res.json({owner,shops:shops.map(s=>({...s,...lifecycle(s),design:unpack(s.design),rules:unpack(s.rules),...(req.operator?{profile:unpack(s.profile)}:{})})),day:day(),csrf:req.csrf,payments,overview,log,cooldown,origin:base,wallet:w.enabled,apple:apple.enabled,operator:req.operator,pending:pending?.total})
+    res.json({owner,contact:publicContacts(),shops:shops.map(s=>({...s,design:unpack(s.design),rules:unpack(s.rules),...(req.operator?{profile:unpack(s.profile)}:{})})),day:day(now),csrf:req.csrf,payments,overview,log,cooldown,origin:base,wallet:w.enabled,apple:apple.enabled,operator:req.operator,pending:pending?.total})
   })
   app.post('/api/admin',async(req,res)=>{
     const d=form.parse(req.body)

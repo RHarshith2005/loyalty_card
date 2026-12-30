@@ -1,3 +1,4 @@
+import {showBilling,homeBilling,downloadReceipt,rupees} from './billing.js'
 import {visualQR} from './visual-qr.js'
 import {csv} from './export.js'
 import {portfolio,fill,values,slug,presets,businessRow,review,customers} from './studio.js'
@@ -11,6 +12,10 @@ const provider=location.pathname==='/hq',role=provider?'hq':'owner'
 let current=null,settings,logo=null,timer,step=0
 const invite=new URLSearchParams(location.hash.slice(1)).get('invite')
 if(invite)history.replaceState({},'',location.pathname)
+$('#studio').addEventListener('click',e=>{
+  const btn=e.target.closest('button[data-receipt]')
+  if(btn)downloadReceipt(btn,role)
+})
 $('#portal').textContent=provider?'Provider HQ':'Café studio'
 function say(t){
   $('#message').textContent=t
@@ -118,7 +123,9 @@ async function load(){
     const {overview:o,shops}=settings
     const count=f=>shops.filter(f).length
     const sum=k=>shops.reduce((a,s)=>a+Number(s[k]),0).toLocaleString('en-IN')
-    metrics([['Businesses',shops.length],['Live programs',count(s=>!s.blocked)],['Cards issued',sum('cards')],['Rewards redeemed',sum('rewards')],['Renewals due',count(s=>s.due)],['Collected this month','₹'+o.income.toLocaleString('en-IN')]])
+    const b=o.billing
+    metrics([['Businesses',shops.length],['Live programs',count(s=>!s.blocked)],['Cards issued',sum('cards')],['Rewards redeemed',sum('rewards')],['Renewals due',count(s=>s.due)],['Collected this month',rupees(o.income)],
+      ['Monthly recurring (MRR)',rupees(b.mrr)],['Received all time',rupees(b.received)],['Outstanding estimate',rupees(b.outstanding)],['Ending in 30 days',b.upcoming],['Expired incl. grace',b.expired],['Payments',settings.payments.length]])
     $('#sync').textContent+=' · '+o.failed+' sync failures · '+count(s=>s.status==='trial'&&s.due)+' trials ending soon'
     library()
     const buttons=Array.from($('#sections').querySelectorAll('button'))
@@ -240,8 +247,18 @@ $('#copy-staff').onclick=async()=>{
   catch{window.prompt('Copy staff link',link)}
 }
 
+// Keep negotiated fees when toggling back to a previously edited cycle.
+document.addEventListener('change',e=>{
+  const select=e.target
+  if(!select.matches('[data-plan="cycle"]'))return
+  const fee=select.closest('#wizard-plan,#subscription').querySelector('[data-plan="monthly"]')
+  select.dataset[select.dataset.previous]=fee.value
+  select.dataset.previous=select.value
+  fee.value=select.dataset[select.value]??settings.overview.rates[select.value]
+})
 function planForm(s){
-  return '<label>Billing cycle<select data-plan="cycle"><option value="monthly">Monthly</option><option value="yearly" '+(s.cycle==='yearly'?'selected':'')+'>Yearly</option></select></label>'+[['plan','Plan','text'],['monthly','Fee per cycle (₹)','number'],['setup','Setup fee (₹)','number'],['trial_end','Trial through','date'],['paid_until','Paid through','date'],['grace','Grace days','number']].map(([k,title,t])=>
+  const rates=settings.overview.rates
+  return '<label>Billing cycle<select data-plan="cycle" data-previous="'+s.cycle+'"><option value="monthly">Monthly · '+rupees(rates.monthly)+' standard</option><option value="yearly" '+(s.cycle==='yearly'?'selected':'')+'>Annual · '+rupees(rates.yearly)+' standard</option></select></label>'+[['plan','Plan','text'],['monthly','Fee per cycle (₹)','number'],['setup','Setup fee (₹)','number'],['trial_end','Trial through','date'],['paid_until','Paid through','date'],['grace','Grace days','number']].map(([k,title,t])=>
     `<label>${title}<input data-plan="${k}" value="${esc(s[k]??'')}" type="${t}" ${k==='paid_until'?'':'required'} ${t==='number'?'min="0"':''}></label>`).join('')
 }
 function terms(root){
@@ -389,29 +406,24 @@ async function applyItem(e){
 $('#history').onclick=$('#my-templates').onclick=applyItem
 function billing(s){
   const el=$('#billing')
-  const payments=settings.payments.filter(p=>p.shop_id===s.id)
-  el.innerHTML=`<h2>Billing · ${s.status}</h2><p>${esc(s.plan)} · ₹${s.monthly}/${s.cycle==='yearly'?'year':'month'} · ₹${s.setup} setup · Paid through ${s.paid_until||'—'} · Trial through ${s.trial_end||'—'}</p>
-    ${s.due?'<p>Payment due. Contact the '+(provider?'owner':'provider')+' to renew.</p>':''}
-    ${provider?`<div class="links"><button data-mode="">Use dates</button><button data-mode="paused">Pause</button><button data-mode="archived">Archive</button></div>
-    <div class="billing-grid"><form id="subscription"><h3>Plan settings</h3>${planForm({...s,trial_end:s.trial_end||settings.day})}<button class="primary">Save plan</button></form>
-    <form id="payment"><h3>Record a payment</h3><label>Amount in rupees<input required name="amount" type="number" min="1" value="${s.monthly}"></label>
-    <label>Method<select name="method"><option>UPI</option><option>Cash</option></select></label>
-    <label>Paid through<input required type="date" name="paid_until"></label>
-    <label>Reference note<input name="note" maxlength="80" placeholder="Receipt number only"></label>
-    <small>Keep bank and card details out of this field.</small><button class="primary">Record payment</button></form></div>`:''}
-    <h3>Payment history</h3>${payments.map(p=>'<p>'+when(p.at)+' · ₹'+p.amount+' · '+esc(p.method)+' · '+esc(p.note)+' · through '+p.paid_until+'</p>').join('')||'No payments recorded.'}`
-  if(!provider)return
-  const receipt=crypto.randomUUID()
+  let busy=false
   async function change(d){
-    try{await api('hq/'+s.id,d);await refresh(s.id);say('Updated')}catch(e){say(e.message)}
+    if(busy)return
+    busy=true
+    const buttons=el.querySelectorAll('button')
+    buttons.forEach(b=>b.disabled=true)
+    try{
+      await api('hq/'+s.id,d)
+      if(current?.id!==s.id||$('#workspace').hidden)return
+      try{await refresh(s.id)}catch{return say('Saved. Reload to see the latest billing details.')}
+      say(['payment','renew'].includes(d.action)?'Payment recorded. Receipt ready.':'Updated')
+    }catch(e){
+      busy=false
+      buttons.forEach(b=>b.disabled=false)
+      say(e.message)
+    }
   }
-  for(const btn of el.querySelectorAll('[data-mode]'))btn.onclick=()=>change({action:'status',manual:btn.dataset.mode||null})
-  $('#payment').onsubmit=e=>{
-    e.preventDefault()
-    const data=Object.fromEntries(new FormData(e.target))
-    change({...data,amount:Number(data.amount),action:'payment',receipt})
-  }
-  $('#subscription').onsubmit=e=>{e.preventDefault();change({action:'plan',terms:terms(e.target)})}
+  showBilling(el,s,{provider,settings,when,planForm,terms,change,say})
 }
 async function openShop(s,seed,id,active=0){
   const start=++epoch
@@ -463,6 +475,7 @@ function ownerView(s,details){
   $('#home-panel').innerHTML=`<div class="row"><h2>Visits & rewards</h2><button id="export">Export CSV ↓</button></div>
     <div class="billing-grid">${reports.map(r=>`<article><h3>Last ${r.days} days</h3>
     <dl><dt>Stamps</dt><dd>${r.stamps}</dd><dt>New cards</dt><dd>${r.joined}</dd><dt>Repeat cards</dt><dd>${r.repeat_cards}</dd><dt>Redemptions</dt><dd>${r.rewards}</dd></dl></article>`).join('')}</div><small>Repeat cards received at least two valid stamps during the period. Dates use India time.</small>`
+  homeBilling($('#home-panel'),s)
   $('#export').onclick=()=>{
     const text=csv([['Café','Days','Stamps','New cards','Repeat cards','Rewards'],...reports.map(r=>[s.name,r.days,r.stamps,r.joined,r.repeat_cards,r.rewards]),[],['Date (IST)','Action','Cashier','Details'],...log.map(e=>[new Date(e.at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}),e.action,e.cashier,e.reason])])
     const a=document.createElement('a')

@@ -1,3 +1,4 @@
+import {billingReport} from './billing.js'
 import {esc,palette} from './theme.js'
 
 const $=s=>document.querySelector(s)
@@ -77,15 +78,7 @@ export function portfolio(index,settings,open,when){
     panel.innerHTML='<h2>Last 30 days</h2><small>Valid stamps and redemptions across all locations, including today in India.</small>'+
       (rows.map(s=>`<div class="trend">${manage(s)}<meter min="0" max="${peak}" value="${s.visits}"></meter><span>${s.visits} stamps</span><span>${s.recent_rewards} redeemed</span></div>`).join('')||'<p>No businesses yet.</p>')
   }
-  if(index===2){
-    const rows=settings.shops.slice().sort((a,b)=>(a.end||'z').localeCompare(b.end||'z'))
-    panel.innerHTML='<h2>Renewal calendar</h2><small>Review trials and paid periods ending soon. Open a business to update billing or record payment.</small>'+
-    (rows.map(s=>`<div class="event">${manage(s)}<span class="badge" data-state="${s.status}">${s.status}</span><span>${esc(s.plan)} · ₹${s.monthly} / ${s.cycle==='yearly'?'year':'month'}</span><strong class="${s.due?'due':''}">${s.end||'No end date'}</strong></div>`).join('')||'<p>No subscriptions yet.</p>')
-  }
-  if(index===3){
-    panel.innerHTML='<h2>Payments received</h2><small>Recorded UPI and cash payments, newest first.</small>'+
-      (settings.payments.map(p=>`<div class="event">${manage(lookup.get(p.shop_id))}<time>${when(p.at)}</time><span>${esc(p.method)} · ${esc(p.note||'')}</span><strong>₹${p.amount.toLocaleString('en-IN')}</strong></div>`).join('')||'<p>No payments recorded yet.</p>')
-  }
+  if(index===2||index===3)billingReport(panel,index,settings,when,manage)
   panel.onclick=e=>{const s=lookup.get(e.target.dataset.shop);if(s)open(s,undefined,undefined,index===1?0:5)}
   $('#sections').querySelectorAll('button').forEach((b,i)=>{
     b.setAttribute('aria-pressed',String(i===index))

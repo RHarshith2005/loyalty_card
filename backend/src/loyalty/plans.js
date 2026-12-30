@@ -1,4 +1,4 @@
-export const offer={name:'Café',monthly:499,setup:999,trial:14,grace:5}
+export const offer={name:'Café',monthly:499,yearly:4999,setup:999,trial:14,grace:5}
 // Public sales contacts only. Never infer a contact from a login or issuer account.
 export function publicContacts(env=process.env){
   const phone=(env.WHATSAPP_NUMBER||'').trim().replace(/^\+/,'')
