@@ -6,7 +6,11 @@
 
 “Your regular scans once to join. After each purchase your cashier scans their card. You decide how many visits earn a treat. Customers can keep their card without giving you a phone number. Would you try it at one counter for two weeks?”
 
-Use /demo.html for the demonstration. It simulates Wallet, stamps and redemption. Only offer native passes after the café has tested them with live credentials.
+Open the downloaded `frontend/public/demo.html` file locally. The production route stays blocked. Flip the card, add one stamp, jump to seven and let the owner add the eighth. Select **Redeem reward**, show the fresh card and reset. The Wallet preview is simulated. Only offer native passes after publishing access and live-device verification.
+
+Use the Phirse line “Give regulars a reason to come back.” Use forest green (#193B31) on paper (#FCF8EF), butter yellow (#FFE695) on dark backgrounds and apricot (#FF9169) for accents. Keep the original wordmark in proportion. For print, use Georgia headlines with Calibri instructions. Put the café name, reward and qualifying rule above any provider branding.
+
+Noor Cafe is the sample program. Its poster is specific to eight stamps, one stamp per hour at most and a free bun maska. Recheck those rules before printing. Generate fresh artwork for any other shop. Never sign up an owner or send them a surprise invitation for a sales demo.
 
 ## Agree on the offer
 

@@ -239,7 +239,10 @@ body.wallet-demo .stack,body.wallet-demo #flip{display:none}
 <small>Apple Wallet preview · Sample QR</small></div></template>
 <div class="actions"><div class="demo"></div><div id="banner" hidden>Reward unlocked</div><div id="count" aria-live="polite"></div>
 <div class="buttons"><button id="demo-action" class="primary">Add a stamp</button><button id="restart">Reset</button></div>
-<small id="completed"></small><small>Practice only. No stamps are saved.</small></div></main>
+<small id="completed"></small>
+<p id="guide" aria-live="polite"></p>
+<button id="almost" type="button" style="text-decoration:underline;padding:10px">Jump to 7 of 8 stamps</button>
+<small style="display:block">Practice only. No stamps are saved. Wallet is simulated.</small></div></main>
 <script type="module">const themes={
   aurora:['#1B1464','#FFFFFF','#7C5CFF','#2EE6A8','#FF7AC6','#FF9A3C'],
   rose:['#FFF0F3','#D0102F','#FFD9E2','#FFB3C6','#FF6B8A','#FFD9E2'],
@@ -472,13 +475,19 @@ const mount=$('#mount'),action=$('#demo-action')
 const initial={name:'Noor Cafe',accent_word:'Cafe',theme:'chai',goal:8,stamps:0,reward_text:'Free bun maska',seed:'preview',card_number:1,completed_count:0,state:'active'}
 let d={...initial},timer
 $('.display').append($('#wallet-template').content.cloneNode(true))
-document.body.classList.add('wallet-demo')
+$('#pass-view').hidden=true
+$('#switch').textContent='Wallet preview'
 $('#switch').onclick=()=>{
   const walletMode=document.body.classList.toggle('wallet-demo')
   $('#switch').textContent=walletMode?'Web card':'Wallet preview'
   $('#pass-view').hidden=!walletMode
 }
 function refresh(){
+  $('#guide').textContent=d.stamps===8?'Your bun maska is ready. The cashier confirms redemption.':
+    d.stamps===7?'One more qualifying purchase earns a bun maska.':
+    d.stamps?'Show this card at your next visit.':d.completed_count?'Reward redeemed. Your next card is ready.':
+    'Scan the café sign to join. After payment, show your card to the cashier.'
+  $('#almost').hidden=d.stamps>=7
   const [bg,ink,a,b]=themes[d.theme]
   for(const [k,v] of Object.entries({pb:bg,pi:ink,p1:a,p2:b}))$('#pass-view').style.setProperty('--'+k,v)
   $('#pass-marks').innerHTML=slots(d)
@@ -511,7 +520,15 @@ $('#mode').onclick=()=>{
   document.documentElement.dataset.mode=dark?'dark':'light'
   $('#mode').textContent=dark?'☀':'☾'
 }
-$('#restart').onclick=()=>{d={...initial,theme:d.theme};clearTimeout(timer);action.disabled=false;refresh();draw(mount,d)}
+function startAt(stamps){
+  clearTimeout(timer)
+  d={...initial,theme:d.theme,stamps}
+  action.disabled=false
+  refresh()
+  draw(mount,d,stamps>0)
+}
+$('#restart').onclick=()=>startAt(0)
+$('#almost').onclick=()=>startAt(7)
 action.onclick=()=>{
   const old={...d},redeem=d.stamps===8
   if(redeem){d.card_number++;d.completed_count++;d.stamps=0}else d.stamps++

@@ -1,5 +1,17 @@
 # Phirse deployment and acceptance
 
+## Public contact links
+
+Set these optional environment variables on the intended deployment and redeploy. Both are public by design. Use business contacts that the operator has agreed to publish.
+
+- `BUSINESS_EMAIL` accepts a simple address such as `hello@example.org`. The footer links to this address. The pricing button also uses email when no phone is configured.
+- `WHATSAPP_NUMBER` accepts 8–15 digits including country code, with an optional leading plus and no spaces. A valid number takes priority for the pricing button. Customers still choose whether to send the prefilled enquiry.
+- With neither value, the button shares the home page. No account is created, no login identity changes and no email or message is sent by the server.
+
+Run `node --test backend/tests/launch.test.js` and `npm test`. Check the production home page in a private window. Verify the recipient in the WhatsApp link and the email composer. Check `/health` and confirm `/demo.html` is blocked. To remove a public contact, unset that variable and redeploy.
+
+Check `GET /join/<café-id>/matrix` against the URL encoded in a printed proof. It must equal the public HTTPS origin followed by `/s/<café-id>`. Avoid opening a real join URL during automated checks because it can issue a card. Retest printed signs on two phones before handover. Keep prior join and card URLs reachable when changing hosts.
+
 ## Connecting the private Supabase pilot
 
 The Mumbai pilot uses the private `phirse` schema. Its restricted `phirse_app` login can read the schema version and operate the loyalty service. It cannot run migrations or delete shops or cards. Firebase handles Google sign-in independently of this database connection. No browser key has direct access to the loyalty tables.

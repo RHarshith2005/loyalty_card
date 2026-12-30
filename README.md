@@ -6,6 +6,15 @@ Phirse lets one provider run loyalty programs for many businesses. Each café, s
 
 **Just want a preview?** Open [frontend/public/demo.html](frontend/public/demo.html) in a browser from the downloaded folder. Select **Add a stamp** eight times, redeem the reward, then try **Reset**. This practice card runs offline and saves no visits.
 
+## Café pilot
+
+**Phirse · Give regulars a reason to come back.** Keep the café name and reward prominent on its customer card. Use the [return-loop symbol](frontend/public/phirse.svg) and [wordmark](frontend/public/wordmark.svg) on provider materials.
+
+1. Open the [offline practice card](frontend/public/demo.html) in a browser. Select **Jump to 7 of 8 stamps**, **Add a stamp**, **Redeem reward** and **Reset**. The Wallet preview is simulated. The live site intentionally blocks the demo route.
+2. Agree on a reward, rules and dates with the café. Check the [current offer](backend/src/loyalty/plans.js) before quoting. Set [public contact links](backend/docs/DEPLOY.md#public-contact-links) separately from sign-in.
+3. Follow the [owner and cashier handoff](backend/docs/SELLING.md). Print the café's public join code only. Noor Cafe is the example tenant. Give a new business its own permanent ID.
+4. Count a pilot as started only after the owner has accepted the invite, staff have signed in, and an approved first purchase has been verified.
+
 ## Page map
 
 All businesses use the same page templates. The `slug` is the business ID in a link, such as `noor-cafe`. Publishing another business creates its links automatically. You do not need to build another website.
