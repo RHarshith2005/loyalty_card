@@ -1,5 +1,5 @@
 import z from 'zod'
-import {subscription} from '../loyalty/billing.js'
+import {subscription} from '../billing/subscription-periods.js'
 import {protect} from '../auth/identity.js'
 import {audit,invite,lock,subscribe,plan} from '../loyalty/business.js'
 import {slug} from './staff.js'

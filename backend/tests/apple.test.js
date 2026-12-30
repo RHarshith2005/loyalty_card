@@ -134,7 +134,7 @@ test('registration, deltas, 304, scoped access, deletion and re-adding',async t=
 })
 
 import {pushWorker} from '../src/wallet/apns.js'
-import {apply} from '../src/routes/api.js'
+import {apply} from '../src/routes/checkout-and-stamps.js'
 test('committed stamp survives APNs failure, retries, redeem and invalid device cleanup',async t=>{
   const settings=certificates(options)
   const {db,request,w}=await setup(t,settings)

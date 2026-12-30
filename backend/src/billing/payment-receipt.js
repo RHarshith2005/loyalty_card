@@ -1,4 +1,4 @@
-import {day} from './business.js'
+import {day} from '../loyalty/business.js'
 
 // A single-page, offline PDF. Only immutable ledger fields appear on the receipt.
 // Use the permanent shop slug so changing the display name cannot alter a receipt.

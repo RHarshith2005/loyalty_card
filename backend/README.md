@@ -9,6 +9,8 @@ Start with [server.js](src/server.js). It creates the Express app and connects t
 | [src/routes](src/routes) | HTTP endpoints, including HQ, business setup, card enrollment, scanning and Wallet downloads |
 | [src/auth](src/auth) | Provider, owner and staff access, sessions, signed tokens, Firebase Google sign-in and request limits |
 | [src/loyalty](src/loyalty) | Plans, billing periods, invitations, deadlines and expired balances |
+| [src/reviews](src/reviews) | Review settings, public redirects and counters for each business |
+| [src/billing](src/billing) | Subscription dates, revenue totals and PDF receipts |
 | [src/database](src/database) | SQLite and PostgreSQL connections, schema upgrades and Supabase cutover checks |
 | [src/wallet](src/wallet) | Google Wallet, Apple passes, push updates and artwork |
 | [migrations](migrations) | SQL for existing private Supabase installations |
@@ -18,7 +20,7 @@ Start with [server.js](src/server.js). It creates the Express app and connects t
 
 ## Trace a stamp
 
-The cashier's [scanner](../frontend/public/js/staff.js) sends a card token to `POST /api/stamp`. [api.js](src/routes/api.js) validates the staff session and loads the card under a transaction. The transition checks the business, reward state, minimum purchase and cooldown. The transaction updates the card and stamp log and queues Wallet work. [customer.js](src/routes/customer.js) provides the balance shown by the [web card](../frontend/public/js/customer.js).
+The cashier's [scanner](../frontend/public/js/staff.js) sends a card token to `POST /api/stamp`. [checkout-and-stamps.js](src/routes/checkout-and-stamps.js) validates the staff session and loads the card under a transaction. The transition checks the business, reward state, minimum purchase and cooldown. The transaction updates the card and stamp log and queues Wallet work. [customer-cards.js](src/routes/customer-cards.js) provides the balance shown by the [web card](../frontend/public/js/customer.js).
 
 ## Configuration
 

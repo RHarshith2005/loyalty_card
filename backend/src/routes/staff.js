@@ -33,7 +33,7 @@ function staffPage(res,html,shop){
     .replaceAll('{{slug}}',shop?.id||'').replaceAll('{{shop}}',()=>label)
   res.set('X-Robots-Tag','noindex, nofollow').send(content)
 }
-import {session} from './api.js'
+import {session} from './checkout-and-stamps.js'
 export {slug} from './slug.js'
 export const pin=z.string().regex(/^\d{4,8}$/)
 export function staff(app,db) {

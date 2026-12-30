@@ -1,4 +1,4 @@
-import {reviewsOnly} from '../reviews/review-settings.js'
+import {reviewModeSQL} from '../reviews/review-settings.js'
 import {effective,deadline} from '../loyalty/program.js'
 import {randomInt} from 'node:crypto'
 import {rateLimit} from 'express-rate-limit'
@@ -11,7 +11,7 @@ import jwt from 'jsonwebtoken'
 import {EventEmitter} from 'node:events'
 import {signing,serverless} from '../config.js'
 import {verify,digest,equal} from '../auth/tokens.js'
-import {snapshot} from './customer.js'
+import {snapshot} from './customer-cards.js'
 
 export const updates=new EventEmitter()
 updates.setMaxListeners(0)
@@ -77,12 +77,15 @@ export async function apply(db,w,shop,id,action,apple,amount,requestId,sid) {
       await w.queue(q,'card:'+card.id)
       return {updated:card.id,stamps:card.stamps-1}
     }
-    const card=id?effective(await q.one('SELECT * FROM cards WHERE id=? AND shop_id=?'+lock(db),[id,shop.id])):null
+    // Read the service setting after locking the café, in the same trip as the card.
+    const card=id?effective(await q.one(`SELECT c.*,
+      (SELECT ${reviewModeSQL} FROM shops s WHERE s.id=c.shop_id) AS service
+      FROM cards c WHERE c.id=? AND c.shop_id=?`+lock(db),[id,shop.id])):null
     if(id&&!card){
       await q.all("INSERT INTO stamp_log(shop_id,action,reason,at) VALUES(?,'refused',?,?)",[shop.id,'Card unavailable at this shop',new Date().toISOString()])
       return {error:'This card belongs to another shop'}
     }
-    const next=action==='stamp'&&card?.state!=='reward_ready'&&(lifecycle(shop).blocked||await reviewsOnly(q,shop.id))?
+    const next=action==='stamp'&&card?.state!=='reward_ready'&&(lifecycle(shop).blocked||card?.service==='reviews')?
       {error:'Stamps paused. Existing rewards can still be redeemed.'}:transition(card,shop,action,Date.now(),amount)
     if(next.minimum&&amount===undefined)return next
     // The shop row lock serializes both terminals. Never consume a key on a declined sale.

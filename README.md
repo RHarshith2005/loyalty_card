@@ -1,10 +1,20 @@
-# Phirse · Digital loyalty cards
+# Phirse · Digital loyalty cards and Google Reviews
 
 Phirse lets one provider run loyalty programs for many businesses. Each café, salon or shop gets its own branded card, reward rules, customer link and staff scanner. A customer scans a QR code, collects stamps and redeems a reward without entering a phone number or installing an app.
 
 **Start here** · [Firebase and security checklist](backend/docs/Security.md) · [Page map](#page-map) · [Local setup](#local-setup) · [Try a checkout](#try-a-checkout) · [Code map](#code-map)
 
 **Just want a preview?** Open [frontend/public/demo.html](frontend/public/demo.html) in a browser from the downloaded folder. Select **Add a stamp** eight times, redeem the reward, then try **Reset**. This practice card runs offline and saves no visits.
+
+## Set up Google Reviews
+
+1. In the correct location’s Google Business Profile, select **Read reviews → Get more reviews → Copy link**. Keep the Maps directions field separate.
+2. Open a business in **HQ → Google Reviews**, or choose services in the first step of **Add business**. Existing cafés start with loyalty only. Choose **Loyalty + Google Reviews** to keep stamping, or **Google Reviews only** to stop new cards and stamps. Existing cards and earned rewards remain accessible.
+3. Paste the link, check the Google listing, and save. An invited owner can then update their own link in **Google Reviews**. HQ controls the service selection. Billing terms remain separate.
+4. Download the poster or the QR alone. For contactless stands, write the **NFC link** as a URL on a physical tag. Test it before enabling “Tap or scan” on the printed poster. Always keep the QR visible.
+5. Test a scan and a tap without posting a review. Refresh the dashboard to see all-time opens. Repeat visits count. Phirse receives no submitted reviews, star ratings or proof of completion.
+
+The physical links use `/review/<café>/qr` and `/review/<café>/nfc`. The web card uses `/review/<café>/card`. They follow the saved Google destination. Do not print the private card or staff QR. Manual holds disable review redirects. Changing a review link does not reissue passes or award stamps.
 
 ## Café pilot
 
@@ -96,11 +106,13 @@ For a practice run, visit [the Noor Cafe studio](http://localhost:3000/qr-studio
 | To work on… | Start with |
 | --- | --- |
 | Pages and browser interactions | [Frontend overview](frontend/README.md) · [HTML templates](frontend/views) · [CSS](frontend/public/css) · [JavaScript](frontend/public/js) |
+| Google Reviews | [Dashboard and poster](frontend/public/js/reviews) · [Settings and redirects](backend/src/reviews) · [Poster styles](frontend/public/css/google-reviews.css) |
+| Subscriptions | [Billing dashboard](frontend/public/js/billing.js) · [Billing periods and receipts](backend/src/billing) |
 | Card appearance | [Card renderer](frontend/public/js/card.js) · [Shared themes](frontend/public/js/theme.js) · [Styles](frontend/public/css/style.css) |
-| Business setup and pricing | [Studio template](frontend/views/admin.html) · [Wizard](frontend/public/js/admin.js) · [Save route](backend/src/routes/admin.js) · [Plans](backend/src/loyalty/plans.js) |
+| Business setup and pricing | [Studio template](frontend/views/admin.html) · [Wizard](frontend/public/js/admin.js) · [Save route](backend/src/routes/business-dashboard.js) · [Plans](backend/src/loyalty/plans.js) |
 | Access, data and Wallet passes | [Backend overview](backend/README.md) · [Express entry point](backend/src/server.js) · [Authentication](backend/src/auth) · [Schema](backend/src/database/schema.js) · [Wallet](backend/src/wallet) |
 
-**Trace a stamp.** The [scanner](frontend/public/js/staff.js) calls `POST /api/stamp`. The [checkout route](backend/src/routes/api.js) verifies the staff session, business and [reward rules](backend/src/loyalty/program.js), then updates the card and visit log together. The [customer page](frontend/public/js/customer.js) refreshes the balance through the [card routes](backend/src/routes/customer.js).
+**Trace a stamp.** The [scanner](frontend/public/js/staff.js) calls `POST /api/stamp`. The [checkout route](backend/src/routes/checkout-and-stamps.js) verifies the staff session, business and [reward rules](backend/src/loyalty/program.js), then updates the card and visit log together. The [customer page](frontend/public/js/customer.js) refreshes the balance through the [card routes](backend/src/routes/customer-cards.js).
 
 The root holds shared npm files, the Windows launcher and Vercel entry points. The deployment build generates the root `public/` folder. Edit the originals under `frontend/`.
 

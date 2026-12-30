@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {transition,apply} from '../src/routes/api.js'
+import {transition,apply} from '../src/routes/checkout-and-stamps.js'
 import {openDB} from '../src/database/db.js'
 const shop={id:'noor-cafe',goal:8,cooldown_minutes:60}
 const card={shop_id:shop.id,state:'active',stamps:0,completed_count:0,card_number:1}

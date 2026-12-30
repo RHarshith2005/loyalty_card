@@ -1,3 +1,4 @@
+// Public enrollment, live card snapshots, checkout QR images and Wallet handoff.
 import {reviewModeSQL,reviewsOnly} from '../reviews/review-settings.js'
 import {effective,deadline} from '../loyalty/program.js'
 import {lock,lifecycle} from '../loyalty/business.js'

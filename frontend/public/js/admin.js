@@ -1,9 +1,11 @@
 import {reviewPanel,reviewInputs,validSettings} from './reviews/review-dashboard.js'
 let readServices
-import {showBilling,homeBilling,downloadReceipt,rupees} from './billing.js'
+import {showBilling,homeBilling,rupees} from './billing.js'
+import {downloadReceipt} from './dashboard/payment-receipts.js'
 import {visualQR} from './visual-qr.js'
 import {csv} from './export.js'
-import {portfolio,fill,values,slug,presets,businessRow,review,customers} from './studio.js'
+import {fill,values,slug,presets,review} from './studio.js'
+import {portfolio,businessRow,customers} from './dashboard/business-reports.js'
 let restored,tab=0,artwork=null,draftId,customId=false,changed=false,loadingMedia=0,epoch=0
 const surface=()=>document.querySelector('[data-design=surface]')
 import {draw,shine} from './card.js'

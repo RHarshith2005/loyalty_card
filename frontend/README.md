@@ -14,6 +14,12 @@ The frontend uses HTML, CSS and browser JavaScript modules. Express renders the 
 | Cashier PIN and scanner | [staff](views/staff.html), [scanner](views/scanner.html) | [unlock](public/js/unlock.js), [staff](public/js/staff.js) |
 | Privacy, terms and link previews | [privacy](views/privacy.html), [terms](views/terms.html), [preview](views/preview.html) | Rendered on the server |
 
+## Dashboard modules
+
+- [Business reports](public/js/dashboard/business-reports.js) renders the HQ portfolio, analytics, subscriptions and customer rows.
+- [Billing](public/js/billing.js) shows plans and payment history. [Payment receipts](public/js/dashboard/payment-receipts.js) downloads a PDF using the signed-in portal.
+- [Review dashboard](public/js/reviews/review-dashboard.js) manages links and counters. [Review poster](public/js/reviews/review-poster.js) draws printable artwork. [Card review](public/js/reviews/card-review.js) provides the optional customer prompt. The browser and server use the same [direct link validator](public/js/reviews/review-link.js).
+
 ## Design and assets
 
 - [CSS](public/css) contains the shared card styles and separate home, admin and staff styles.

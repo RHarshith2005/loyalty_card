@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {cycleEnd,subscription,totals} from '../src/loyalty/billing.js'
+import {cycleEnd,subscription,totals} from '../src/billing/subscription-periods.js'
 import {lifecycle} from '../src/loyalty/business.js'
 test('calendar cycles preserve unused service and handle leap days and short months',()=>{
   assert.equal(cycleEnd('2027-01-01','monthly'),'2027-01-31')
