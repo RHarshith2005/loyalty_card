@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phirse Support · Cards, stamps and café setup</title>
+<meta name="description" content="Find your Phirse loyalty card, check a missing stamp, test your café stand or contact Phirse support.">
+<link rel="icon" href="/phirse.svg">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/home.css">
+</head>
+<body>
+<header><a href="/"><img src="/wordmark.svg" width="145" alt="Phirse home"></a>
+<nav><a href="/staff">Cashier</a><a class="pill" href="/admin">Café sign in ↗</a></nav></header>
+<main class="support">
+  <div class="intro"><span class="kicker">Phirse support</span><h1>How can we <em>help?</em></h1>
+    <nav aria-label="Help topics"><a href="#card">My card ↓</a><a href="#team">Café team ↓</a><a href="#stand">Test a stand ↓</a></nav>
+  </div>
+  <div class="help-grid">
+    <div>
+      <section id="card">
+        <h2>My loyalty card</h2>
+        <details open><summary>How do I find my card again?</summary>
+          <p>Use the same phone and browser you used to join. Scan the café QR again or <a href="/businesses">find your café</a>. If you saved a Wallet pass or bookmarked your card, open that first.</p>
+          <p>Private browsing, cleared browser data or another phone can open a new card. If your stamps are missing, keep both cards and ask the café for help.</p>
+        </details>
+        <details><summary>I paid, but a stamp is missing</summary>
+          <p>Refresh your web card. A Wallet pass can take longer to update. If the count is still wrong, tell the cashier the approximate purchase time and show your receipt. Scanning the counter sign only opens your card.</p>
+        </details>
+        <details><summary>I can’t see a Wallet button</summary>
+          <p>Wallet availability depends on the café and your device. You can always show the QR on the web card at checkout. Bookmark the link privately so you can find it again.</p>
+        </details>
+        <details><summary>How do I claim a reward?</summary><p>Show your full card to the cashier before ordering. They’ll check the café’s terms and confirm your reward. Your next card starts with zero stamps.</p></details>
+      </section>
+      <section id="team">
+        <h2>Café team</h2>
+        <details><summary>The scanner won’t read a card</summary><p>Open the <a href="/staff">cashier scanner</a> and allow camera access. Ask the guest to turn up the screen brightness. If needed, use the temporary checkout code from the guest’s web card at the counter. Check the stamp count before trying again.</p></details>
+        <details><summary>I can’t sign in</summary><p>Owners should use the invited account on the <a href="/admin">owner page</a>. For a forgotten staff PIN, ask the café owner for a reset. Never send a PIN or login code to support.</p></details>
+        <details><summary>Where can I check charges?</summary><p>See your plan in the <a href="/admin">owner dashboard</a>. The <a href="/#plans">setup price</a> includes your first paid month. For billing questions, share your café name and invoice date.</p></details>
+      </section>
+      <section id="stand">
+        <h2>Test your counter stand</h2>
+        <p>Use your café’s public join link for both the printed QR and the NFC tag. It should start with <strong>{{base}}/s/</strong>. Never use a personal card link. Test before locking a tag.</p>
+        <p>Use a designated test phone. The first visit may create a card. Tick each check as you go.</p>
+        <label><input type="checkbox">With NFC enabled, unlock the phone and tap the tag. Check the café name and reward.</label>
+        <label><input type="checkbox">Turn NFC off and scan the QR with the camera. Open in the same browser and check it’s the same card.</label>
+        <label><input type="checkbox">Repeat at the counter with the stand in place. Check that the stamp count stays the same.</label>
+        <label><input type="checkbox">Try another phone, ideally the other mobile platform. Check the QR works in the café lighting.</label>
+        <p>Ticks clear on reload. If a tap fails, move the tag away from metal and try again. Guests can still scan the QR.</p>
+      </section>
+    </div>
+    <aside><h2>Contact Phirse</h2>
+      <p>Tell us the café name, your phone model and what went wrong. For a missing stamp or reward, check with the café first.</p>
+      <!--CONTACT-->
+      <p class="warning">Keep your card link, QR, checkout codes, PINs and payment details private.</p>
+    </aside>
+  </div>
+</main>
+<footer><strong>Phirse · फिर से</strong><a href="/">Home</a><a href="/businesses">Find a business</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
+</body></html>

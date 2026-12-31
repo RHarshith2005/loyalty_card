@@ -26,6 +26,7 @@
   },
   "dependencies": {
     "@sentry/node": "11.30.0",
+    "@vercel/blob": "3.0.1",
     "@vercel/functions": "4.0.8",
     "bcryptjs": "^3.0.2",
     "cookie-parser": "^1.4.7",
@@ -37,6 +38,7 @@
     "html5-qrcode": "2.3.8",
     "jsonwebtoken": "^9.0.3",
     "node-forge": "1.6.0",
+    "openpgp": "6.4.0",
     "pg": "^8.16.3",
     "qrcode": "^1.5.4",
     "sharp": "0.35.6",

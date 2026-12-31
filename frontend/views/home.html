@@ -1,19 +1,62 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Phirse • Café loyalty cards</title><link rel="icon" href="/phirse.svg"><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/home.css"><script defer src="/js/monitoring/browser-errors.js"></script><script type="module" src="/js/home.js"></script></head>
-<body><header><img src="/wordmark.svg" width="145" alt="Phirse"><nav><a href="#steps">How it works</a><a href="#plans">Pricing</a><a href="/admin" class="pill">Café sign in ↗</a></nav></header>
-<main><section class="hero"><div><label>फिर से &nbsp; / &nbsp; Digital loyalty for cafés</label>
-<h1>Come again.<br><em>It's on us.</em></h1>
-<p>Give regulars a reason to come back. One QR at the counter, a stamp with each visit and a treat on the house.</p>
-<div class="pair"><a class="pill" href="/demo.html">Try the demo ↗</a><a href="#plans">See the plan ↓</a></div></div>
-<div class="showcase"><div id="sample"></div><div id="reverse"></div><span>Tap a card to flip it</span></div></section>
-<section id="steps"><label>From first order to regular</label><h2>Three steps at the counter</h2><div class="steps">
-<article><b>01</b><h3>Join</h3>Guests scan the café QR to get their own card. No phone number required.</article>
-<article><b>02</b><h3>Stamp</h3>The cashier scans the guest’s card after payment. Stamps stay with the card.</article>
-<article><b>03</b><h3>Enjoy</h3>When the card fills, staff confirm the reward and a fresh card opens.</article></div></section>
-<section id="plans"><div><label>{{name}} plan · {{trial}} days free</label>
-<h2>Choose your setup</h2>
-<p>Installation includes card design, staff training and your first month.</p>
-<dl><div><dt>QR code</dt><dd>₹{{first}}</dd></div>
-<div><dt>NFC card + QR code</dt><dd>₹{{firstNfc}}</dd></div></dl>
-<p>Then <strong>₹{{monthly}} per month</strong> per café with either option.</p>
-</div><a class="pill" href="{{url}}" rel="noopener">{{action}} ↗</a></section>
-<footer><strong>Phirse · फिर से</strong><!--EMAIL--><a href="/businesses">Find a business</a><a href="/staff">Cashier</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer></main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phirse · Digital loyalty cards for cafés</title>
+<meta name="description" content="Give customers a branded digital stamp card with a QR scan or NFC tap. Try Phirse for {{trial}} days free, then choose a setup for your café.">
+<link rel="icon" href="/phirse.svg">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/home.css">
+<script defer src="/js/monitoring/browser-errors.js"></script>
+<script type="module" src="/js/home.js"></script>
+</head>
+<body>
+<header><img src="/wordmark.svg" width="145" alt="Phirse">
+<nav><a class="wide" href="#steps">How it works</a><a href="#plans">Pricing</a><a href="/support">Support</a><a href="/admin" class="pill">Café sign in ↗</a></nav></header>
+<main>
+<section class="hero">
+  <div>
+    <span class="kicker">Digital loyalty for cafés</span>
+    <h1>First visits.<br><em>Then regulars.</em></h1>
+    <p>Turn the next coffee into a reason to come back. Guests tap or scan once for a stamp card in your café’s colours. No app or phone number needed.</p>
+    <div class="pair"><a class="pill" href="{{url}}">Try {{trial}} days free ↗</a><a href="#plans">See pricing ↓</a></div>
+  </div>
+  <div class="showcase" aria-label="Interactive sample loyalty card" role="group">
+    <span class="kicker">Try a sample card</span>
+    <div id="sample"></div>
+    <div class="sample-controls" hidden>
+      <span id="progress" role="status"></span>
+      <button class="pill" id="stamp" type="button">Add a stamp +</button>
+    </div>
+    <noscript>Turn on JavaScript to try stamping a sample card.</noscript>
+  </div>
+</section>
+<section id="steps">
+  <span class="kicker">At the counter</span>
+  <h2>From first scan to free coffee</h2>
+  <div class="steps">
+    <article><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="12" y="7" width="29" height="50" rx="6"/><path d="M24 51h5M20 18h5v5h-5zM29 18h5v5h-5zM20 27h5v5h-5zM29 27v5h5m14-12q9 9 0 18m5-23q14 14 0 28"/></svg>
+    <h3>Tap or scan</h3>Guests tap an NFC card or scan your QR code. Their loyalty card opens in the browser.</article>
+    <article><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 43v-4q0-6 7-6h5l-4-15a10 10 0 1 1 20 0l-4 15h5q7 0 7 6v4zM17 43v5h30v-5M14 55h36M26 33h12"/></svg>
+    <h3>Stamp a visit</h3>After payment, the cashier scans the guest’s personal QR using a phone. Each eligible purchase earns a stamp.</article>
+    <article><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 25h36v8a18 18 0 0 1-36 0zM46 28h5a6 6 0 0 1 0 12h-6M7 55h46M20 18c-6-5 6-6 0-11m9 11c-6-5 6-6 0-11m9 11c-6-5 6-6 0-11"/></svg>
+    <h3>Serve the reward</h3>You choose the reward and stamp goal. When the card fills, staff confirm redemption and the next card begins.</article>
+  </div>
+</section>
+<section id="plans">
+  <div><span class="kicker">{{trial}} days free</span>
+    <h2>One plan.<br>Two ways to join.</h2>
+    <p>Both setups include card design, staff training and your first paid month. Track visits in your café dashboard and add an optional Google review link.</p>
+  </div>
+  <div>
+    <dl><div><dt>QR code</dt><dd>₹{{first}}</dd></div>
+    <div><dt>NFC card + QR code</dt><dd>₹{{firstNfc}}</dd></div></dl>
+    <p>Then <strong>₹{{monthly}} per month</strong> per café with either option.</p>
+    <a class="pill" href="{{url}}" rel="noopener">{{action}} ↗</a>
+  </div>
+</section>
+<div class="pair help-line"><span>Already have a card?</span><a href="/support">Get help →</a><a class="pill" href="/demo.html">Try the demo ↗</a></div>
+</main>
+<footer><strong>Phirse · फिर से</strong><!--EMAIL--><a href="/businesses">Find a business</a><a href="/staff">Cashier</a><a href="/support">Support</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
+</body></html>

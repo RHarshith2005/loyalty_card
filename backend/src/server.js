@@ -7,7 +7,7 @@ import {notice} from './routes/notice.js'
 import {identity} from './auth/identity.js'
 import {firebaseAuth} from './auth/firebase.js'
 import {hq} from './routes/provider-actions.js'
-import {home} from './routes/home.js'
+import {home,support} from './routes/home.js'
 import {passDownload,passService} from './routes/passkit.js'
 import {appleSettings} from './wallet/apple.js'
 import {pushWorker} from './wallet/apns.js'
@@ -122,6 +122,17 @@ export async function build(db,w=wallet(db),apple=appleSettings(),firebase=fireb
       waitUntil(drain(shop).catch(()=>console.warn('Wallet delivery deferred')))
     }
   }
+  app.get('/api/cron/backup',async(req,res)=>{
+    res.set('Cache-Control','no-store')
+    if(req.method!=='GET'||!cronKey||!equal(req.get('authorization')||'','Bearer '+cronKey))return res.sendStatus(401)
+    try{
+      const {backupDatabase}=await import('./database/offsite-backup.js')
+      await backupDatabase(db,process.env.BACKUP_PUBLIC_KEY)
+      res.json({ok:true})
+    }catch{
+      throw Error('Daily database backup failed')
+    }
+  })
   app.get('/api/cron/wallet',async(req,res)=>{
     if(!cronKey||!equal(req.get('authorization')||'','Bearer '+cronKey))return res.sendStatus(401)
     await db.all('DELETE FROM rate_buckets WHERE expires<=?',[Date.now()])
@@ -141,6 +152,7 @@ export async function build(db,w=wallet(db),apple=appleSettings(),firebase=fireb
   })
   app.get(['/terms','/privacy'],notice)
   app.get('/',home)
+  app.get('/support',support)
   app.use(['/img','/join','/staff-setup'],limiter({...sharedStore(db,'image'),windowMs:60000,limit:180}))
   images(app,db,!production)
   app.use(['/pass','/passkit'],limiter({...sharedStore(db,'passkit'),limit:120,windowMs:60000}))
@@ -173,6 +185,8 @@ async function initialize(){
   try{return await build(db)}
   catch(error){await db.close();throw error}
 }
+// The public help page remains reachable even if PostgreSQL is unavailable.
+deployment.get('/support',support)
 deployment.use(async(req,res,next)=>{
   if(demoOnly){
     if(req.path==='/health')return res.json({ok:true,mode:'demo',persistent:false})

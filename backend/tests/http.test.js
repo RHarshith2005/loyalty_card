@@ -34,6 +34,18 @@ async function setup(t){
   return {get,post,db,login,base,hqGet:path=>visitCard(base+path,{headers:headers(adminKey)})}
 }
 const cookie=r=>r.headers.get('set-cookie').split(';')[0]
+test('help is public, backup execution is restricted',async t=>{
+  const {base}=await setup(t)
+  const help=await fetch(base+'/support')
+  assert.equal(help.status,200)
+  assert.match(await help.text(),/id="stand"/)
+  assert.match(await (await fetch(base+'/')).text(),/href="\/support"/)
+  for(const method of ['GET','HEAD']){
+    const denied=await fetch(base+'/api/cron/backup',{method,headers:{Authorization:'Bearer fixture'}})
+    assert.equal(denied.status,401)
+    assert.equal(denied.headers.get('cache-control'),'no-store')
+  }
+})
 test('camera scans show progress, then the personal card without a second tap',async t=>{
   const {base,db,get}=await setup(t)
   const url=base+'/s/noor-cafe'

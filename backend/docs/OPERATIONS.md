@@ -2,6 +2,24 @@
 
 All commands and filesystem paths below start at the repository root. See the [quick start](../../README.md) for a new installation.
 
+## Public help and counter checks
+
+Use `/support` for customer support. The page reads only the configured public business email and WhatsApp number. It can load even if the database is unavailable.
+
+Program an NDEF URL record with the same HTTPS `/s/<café-slug>` address as the printed join QR. Check the exact destination before locking the tag. Never encode a personal card, owner invite, staff link or PIN. Follow `/support#stand` at the actual counter. Record the phone models, browser, final placement and outcome. A clean browser may create a new card. Opening the link must never add a stamp.
+
+## Daily PostgreSQL backups
+
+Vercel schedules `GET /api/cron/backup` at 21:00 UTC each day (02:30 IST the next morning). Only the cron bearer secret permits execution. The production project uses its private Blob store and a base64 binary OpenPGP public key in `BACKUP_PUBLIC_KEY`. Keep private keys out of Vercel, Git and support requests.
+
+The job captures all 17 Phirse tables in one statement plus three sequence positions, encrypts in memory and reads the private upload back to check its SHA-256 digest. A retry checks the existing file. Cleanup runs only after verification and keeps files up to 30 days old and at least seven distinct backup dates when available. Other files are ignored. Review the table list, sequence list and restore procedure before any schema upgrade. This small-database job is memory bound. Monitor size, execution time and storage usage as data grows.
+
+1. Check the production cron logs and the newest `phirse/daily/` object each morning. If older than 26 hours, check function errors, project connection and environment settings. Run the job again from Vercel Cron Jobs, then check the new object.
+2. Download the private .pgp file to a protected folder. Match its SHA-256 to the hash in the filename. On the recovery laptop, use the original Windows account and run `node backend/data/backups/2026-12-31/verify-restore.mjs "path-to-downloaded.pgp"`. The local recovery kit is deliberately excluded from Git. Store a separate, passphrase-protected recovery key and a copy of the kit securely away from this computer. The Windows-protected file alone cannot recover data on a replacement laptop.
+3. Test monthly. Require matching rows, column types and sequences in disposable PostgreSQL before any recovery. For a real incident, isolate writes, preserve the current database, restore into a fresh private schema, reapply restricted grants, reconcile sequences and outstanding Wallet jobs, and expire restored sessions and one-time credentials. Check tenant access and existing signed card links before switching traffic.
+
+This covers application data only. Keep separate recovery arrangements for Firebase, signing keys, hosting configuration and any external assets. It does not provide point-in-time recovery. The app can delete objects in its store, so keep independent offline copies too.
+
 Phirse (फिर से) is the platform. Noor Cafe is a demo tenant. Provider access is at /hq, owner access at /admin, cashier access at /staff/cafe-id and customer enrollment at /s/cafe-id. Review DEPLOY.md for setup, production requirements and remaining launch checks.
 
 A customer opens a shop link and keeps one signed QR card in Apple Wallet, Google Wallet or their browser. A cashier scans that QR after each purchase. When the card fills, the cashier confirms redemption and the customer sees a fresh card with the next number.
