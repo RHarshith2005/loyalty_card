@@ -253,18 +253,48 @@ $('#copy-staff').onclick=async()=>{
   catch{window.prompt('Copy staff link',link)}
 }
 
-// Keep negotiated fees when toggling back to a previously edited cycle.
+function packages(rates){
+  return [
+    {id:'qr',name:rates.name,label:'QR code',fee:rates.setup,first:rates.first},
+    {id:'nfc',name:rates.name+' · NFC + QR',label:'NFC card + QR',fee:rates.setupNfc,first:rates.firstNfc}
+  ]
+}
+// Only apply new prices when the provider explicitly chooses a package.
 document.addEventListener('change',e=>{
   const select=e.target
-  if(!select.matches('[data-plan="cycle"]'))return
-  const fee=select.closest('#wizard-plan,#subscription').querySelector('[data-plan="monthly"]')
-  select.dataset[select.dataset.previous]=fee.value
-  select.dataset.previous=select.value
-  fee.value=select.dataset[select.value]??settings.overview.rates[select.value]
+  if(!select.matches('[data-package],[data-plan="cycle"]'))return
+  const root=select.closest('#wizard-plan,#subscription')
+  const field=k=>root.querySelector('[data-plan="'+k+'"]')
+  const cycle=field('cycle'),fee=field('monthly'),rates=settings.overview.rates
+  if(select.matches('[data-package]')){
+    const choice=packages(rates).find(p=>p.id===select.value)
+    if(!choice)return
+    if(cycle.value==='yearly')cycle.dataset.yearly=fee.value
+    cycle.dataset.previous=cycle.value='monthly'
+    field('plan').value=choice.name
+    fee.value=rates.monthly
+    field('setup').value=choice.fee
+    return
+  }
+  // Keep negotiated fees when toggling back to a previously edited cycle.
+  cycle.dataset[cycle.dataset.previous]=fee.value
+  cycle.dataset.previous=cycle.value
+  fee.value=cycle.dataset[cycle.value]??(cycle.value==='monthly'?rates.monthly:'')
+})
+document.addEventListener('input',e=>{
+  if(!e.target.matches('[data-plan="cycle"],[data-plan="plan"],[data-plan="monthly"],[data-plan="setup"]'))return
+  e.target.closest('#wizard-plan,#subscription').querySelector('[data-package]').value='custom'
 })
 function planForm(s){
   const rates=settings.overview.rates
-  return '<label>Billing cycle<select data-plan="cycle" data-previous="'+s.cycle+'"><option value="monthly">Monthly · '+rupees(rates.monthly)+' standard</option><option value="yearly" '+(s.cycle==='yearly'?'selected':'')+'>Annual · '+rupees(rates.yearly)+' standard</option></select></label>'+[['plan','Plan','text'],['monthly','Fee per cycle (₹)','number'],['setup','Setup fee (₹)','number'],['trial_end','Trial through','date'],['paid_until','Paid through','date'],['grace','Grace days','number']].map(([k,title,t])=>
+  const options=packages(rates).map(p=>{
+    const match=s.cycle==='monthly'&&s.monthly===rates.monthly&&s.setup===p.fee&&s.plan===p.name
+    return `<option value="${p.id}" ${match?'selected':''}>${p.label} · ${rupees(p.first)} first month</option>`
+  }).join('')
+  return `<label class="wide">Installation package<select data-package><option value="custom">Custom agreement</option>${options}</select>
+    <small>Standard packages include month one. Both renew at ${rupees(rates.monthly)}/month. Installation is charged only on the first bill.</small></label>
+    <label>Billing cycle<select data-plan="cycle" data-previous="${s.cycle}"><option value="monthly">Monthly</option><option value="yearly" ${s.cycle==='yearly'?'selected':''}>Annual · custom quote</option></select></label>`+
+    [['plan','Plan','text'],['monthly','Fee per cycle (₹)','number'],['setup','One-time portion above cycle fee (₹)','number'],['trial_end','Trial through','date'],['paid_until','Paid through','date'],['grace','Grace days','number']].map(([k,title,t])=>
     `<label>${title}<input data-plan="${k}" value="${esc(s[k]??'')}" type="${t}" ${k==='paid_until'?'':'required'} ${t==='number'?'min="0"':''}></label>`).join('')
 }
 function terms(root){

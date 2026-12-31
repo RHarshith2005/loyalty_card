@@ -43,7 +43,8 @@ export function review(d,plan){
     ['Welcome stamps',r.welcome],['Stamp interval',d.cooldown_minutes+' minutes'],
     ['Stamp expiry',r.stampDays?r.stampDays+' inactive days':'None'],['Reward expiry',r.rewardDays?r.rewardDays+' days':'None'],
     ['Redemption',r.repeat?'Repeatable':'One per cardholder'],['Staff PIN',d.pin?'Set':'Required'],
-    ['Subscription',plan.plan+' · ₹'+plan.monthly+' / '+(plan.cycle==='yearly'?'year':'month')],['Setup','₹'+plan.setup],
+    ['Subscription',plan.plan+' · ₹'+plan.monthly+' / '+(plan.cycle==='yearly'?'year':'month')],
+    ...(!plan.paid_until?[['One-time installation','₹'+plan.setup],['First payment','₹'+(plan.monthly+plan.setup)]]:[]),
     ['Trial through',plan.trial_end],['Paid through',plan.paid_until||'No payment yet']]
   if(d.reviews?.mode==='reviews')rows.splice(5,6)
   rows.splice(1,0,['Services',serviceLabel(d.reviews?.mode)])

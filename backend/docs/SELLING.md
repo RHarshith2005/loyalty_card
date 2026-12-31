@@ -14,7 +14,9 @@ Noor Cafe is the sample program. Its poster is specific to eight stamps, one sta
 
 ## Agree on the offer
 
-The editable starting proposal in backend/src/loyalty/plans.js is ₹999 setup, ₹499 per café per month, 14 days of trial including the signup day and five days of grace. Confirm hosting, staff support and reward costs before quoting. For example, a ₹24 snack given after eight paid visits costs at most ₹3 per qualifying visit if every card completes and redeems. The example prices are unvalidated. Customers join free.
+Offer 14 days free, including signup day. The first payment covers installation, design, staff training and one paid month. Charge ₹499 for QR or ₹599 for an NFC card with QR. From the second paid month, either option costs ₹250 per café per month. Customers join free.
+
+In HQ, choose the package in Subscription and check the first payment before publishing. Phirse adds only the one-time portion (₹249 for QR or ₹349 with NFC) to the first ₹250 month. Entering the full package price again as a setup fee would double-charge one month. The grace period is five days. Existing agreements remain unchanged. Quote annual contracts individually.
 
 ## Handoff
 

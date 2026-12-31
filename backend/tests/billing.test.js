@@ -1,7 +1,32 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {cycleEnd,subscription,totals} from '../src/billing/subscription-periods.js'
-import {lifecycle} from '../src/loyalty/business.js'
+import {initial,lifecycle} from '../src/loyalty/business.js'
+import {offer} from '../src/loyalty/plans.js'
+import {home} from '../src/routes/home.js'
+test('new cafés get the published rates and setup never repeats on renewal',()=>{
+  const terms=initial()
+  assert.equal(terms.monthly,250)
+  assert.equal(terms.cycle,'monthly')
+  assert.equal(terms.setup,offer.setup)
+  assert.equal(terms.setup+terms.monthly,499)
+  assert.equal(offer.setupNfc+terms.monthly,599)
+  assert.equal(offer.setupNfc-offer.setup,100)
+  for(const setup of [terms.setup,offer.setupNfc]){
+    const s={...terms,setup}
+    const first=subscription(s,null)
+    assert.equal(first.amount,setup+250)
+    assert.equal(subscription({...s,paid_until:first.through},1).amount,250)
+    assert.equal(subscription(s,1).setup,0)
+  }
+  let html
+  home({}, {send:value=>{html=value}})
+  assert.match(html,/₹250 per month/)
+  assert.match(html,/₹499/)
+  assert.match(html,/₹599/)
+  assert.match(html,/NFC card/)
+  assert.doesNotMatch(html,/₹999|₹4,?999/)
+})
 test('calendar cycles preserve unused service and handle leap days and short months',()=>{
   assert.equal(cycleEnd('2027-01-01','monthly'),'2027-01-31')
   assert.equal(cycleEnd('2027-01-31','monthly'),'2027-02-28')

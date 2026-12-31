@@ -121,7 +121,7 @@ export function admin(app,db,w,apple){
       const history=await db.all('SELECT * FROM audit_log ORDER BY id DESC LIMIT 80')
       const failed=await db.one('SELECT (SELECT count(*) FROM wallet_jobs WHERE attempts>0)+(SELECT count(*) FROM apple_jobs WHERE attempts>0) AS total')
       const library=await db.all("SELECT id,kind,name,at FROM studio WHERE kind IN ('draft','template') ORDER BY at DESC")
-      overview={library,history,billing:totals(shops,payments),rates:{monthly:offer.monthly,yearly:offer.yearly},failed:Number(failed.total),income:payments.filter(p=>day(Number(p.at)).slice(0,7)===day().slice(0,7)).reduce((a,p)=>a+p.amount,0),initial:initial()}
+      overview={library,history,billing:totals(shops,payments),rates:offer,failed:Number(failed.total),income:payments.filter(p=>day(Number(p.at)).slice(0,7)===day().slice(0,7)).reduce((a,p)=>a+p.amount,0),initial:initial()}
     }
     res.json({owner,contact:publicContacts(),shops:shops.map(s=>({...s,design:unpack(s.design),rules:unpack(s.rules),...(req.operator?{profile:unpack(s.profile)}:{})})),day:day(now),csrf:req.csrf,payments,overview,log,cooldown,origin:base,wallet:w.enabled,apple:apple.enabled,operator:req.operator,pending:pending?.total})
   })

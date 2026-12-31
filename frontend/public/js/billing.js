@@ -89,7 +89,7 @@ export function showBilling(el,s,{provider,settings,when,planForm,terms,change,s
   el.innerHTML=`<div class="bill-hero">
     <div class="row"><div><span class="kicker">${cycle(s)} plan</span><h2>${esc(s.plan)} · ${rupees(s.monthly)} / ${s.cycle==='yearly'?'year':'month'}</h2></div>${status(s)}</div>
     <div class="bill-stats">${item('Subscription',countdown(s))}${item('Paid through',s.paid_until?date(s.paid_until):'—')}${item('Trial through',s.trial_end?date(s.trial_end):'—')}${item(bill.expired?'Outstanding':'Next payment',s.manual?'—':rupees(bill.amount))}</div>
-    ${bill.setup&&!s.manual?'<p>First payment includes '+rupees(bill.setup)+' for setup.</p>':''}
+    ${bill.setup&&!s.manual?'<p>First payment of '+rupees(bill.amount)+' includes installation and the first '+(s.cycle==='yearly'?'year':'month')+'. Then '+rupees(s.monthly)+' per '+(s.cycle==='yearly'?'year':'month')+'.</p>':''}
     ${s.due?'<p><strong>'+(bill.expired?'Your term ended on ':'Renew by ')+date(s.end)+'.</strong> '+(s.status==='grace'?'The grace period is active. ':'')+'Renewal is manual.</p>':''}
     ${contact(s,provider,settings.contact)}</div>
     ${provider?`<div class="billing-grid">
