@@ -1,6 +1,7 @@
 import '../config.js'
 import * as Sentry from '@sentry/node'
 import {waitUntil} from '@vercel/functions'
+import {validReport} from './browser-report.js'
 
 // Express route templates are defined by the app. Never fall back to a raw URL,
 // since paths can contain membership tokens, device IDs or staff links.
@@ -49,6 +50,16 @@ export function startMonitoring(env,transport){
     }})],
     ...(transport?{transport}:{}),
     beforeSend(e){
+      const report=e.extra?.browserReport
+      if(validReport(report)){
+        const {file,kind,line,column}=report
+        const frame={filename:'frontend/public/'+file,in_app:true}
+        if(line)frame.lineno=line
+        if(column)frame.colno=column
+        return {...common(e),platform:'javascript',level:'error',transaction:'Browser '+file,
+          fingerprint:['browser',file,kind],tags:{source:'browser'},
+          exception:{values:[{type:kind,value:'Browser failure in '+file,stacktrace:{frames:[frame]}}]}}
+      }
       const original=e.exception?.values?.at(-1)
       const frames=safeFrames(original)
       const type=['TypeError','RangeError','SyntaxError','ReferenceError','AggregateError'].includes(original?.type)?original.type:'Error'
@@ -73,6 +84,11 @@ function deliver(){
   if(process.env.VERCEL==='1'&&client){
     waitUntil(client.flush(1800).catch(()=>false))
   }
+}
+export function reportBrowserFailure(report){
+  if(!client||!validReport(report))return
+  Sentry.captureEvent({message:'Browser failure',extra:{browserReport:report}})
+  deliver()
 }
 export function traceRequest(req,res,next){
   if(!client)return next()

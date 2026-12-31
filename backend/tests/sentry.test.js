@@ -5,6 +5,7 @@ import {openDB} from '../src/database/db.js'
 import {build} from '../src/server.js'
 import {startMonitoring} from '../src/monitoring/sentry.js'
 import {wallet} from '../src/wallet/wallet.js'
+import {base} from '../src/config.js'
 
 test('Sentry removes private request data, exception values and query strings from real SDK envelopes',async t=>{
   const prior=process.env.ALERT_WEBHOOK_URL
@@ -49,4 +50,24 @@ test('Sentry removes private request data, exception values and query strings fr
   const spans=items.filter(([header])=>header.type==='transaction').map(([,span])=>span.transaction)
   assert.ok(spans.includes('GET /health'))
   assert.ok(spans.includes('GET /c/:token'))
+
+  const report={file:'js/card.js',kind:'TypeError',line:23,column:11}
+  const post=(data,origin=base)=>fetch(url+'/api/monitoring/browser-errors',{
+    method:'POST',headers:{'Content-Type':'application/json',Origin:origin},body:JSON.stringify(data)
+  })
+  assert.equal((await post(report,'https://unrelated.invalid')).status,403)
+  assert.equal((await post(report,'')).status,403)
+  for(const change of [{message:'PRIVATE_MESSAGE'},{file:'js/card.js?PRIVATE_CARD'},{file:'js/PRIVATE_TOKEN.js'},
+    {kind:'PRIVATE_TYPE'},{line:'PRIVATE_LINE'},{column:-1}]){
+    assert.equal((await post({...report,...change})).status,400)
+  }
+  for(let n=0;n<4;n++)assert.equal((await post(report)).status,204)
+  assert.equal((await post(report)).status,429)
+  assert.ok(await client.flush(2000))
+  const reports=payloads.flatMap(e=>e[1]).filter(([h,e])=>h.type==='event'&&e.platform==='javascript')
+  assert.equal(reports.length,4)
+  const browserError=reports[0][1].exception.values[0]
+  assert.equal(browserError.type,'TypeError')
+  assert.deepEqual(browserError.stacktrace.frames,[{filename:'frontend/public/js/card.js',in_app:true,lineno:23,colno:11}])
+  assert.doesNotMatch(JSON.stringify(payloads),/PRIVATE_|127\.0\.0\.1|phirse_hq|http\.url|db\.statement/)
 })

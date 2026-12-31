@@ -1,4 +1,5 @@
-import {reportFailure,traceRequest} from './monitoring/sentry.js'
+import {reportFailure,reportBrowserFailure,traceRequest} from './monitoring/sentry.js'
+import {validReport} from './monitoring/browser-report.js'
 import {publicDir,viewsDir} from './paths.js'
 import {expireBalances} from './loyalty/expiry.js'
 import {alertOperator} from './alert.js'
@@ -75,6 +76,21 @@ export async function build(db,w=wallet(db),apple=appleSettings(),firebase=fireb
   app.use('/api',limiter({skip:req=>req.method==='GET'&&req.path.startsWith('/card/'),...sharedStore(db,'api'),limit:180,windowMs:60000,message:{error:'Please wait a minute.'}}))
   app.use(['/review','/c','/staff','/businesses','/admin','/hq'],limiter({...sharedStore(db,'pages'),limit:150,windowMs:60000}))
   app.use('/api/card',limiter({...sharedStore(db,'balance'),limit:1200,windowMs:60000}))
+  // Anonymous diagnostics share the API protections but never need account credentials.
+  app.post('/api/monitoring/browser-errors',(req,res,next)=>{
+    res.set('Cache-Control','no-store')
+    if(req.get('Origin')!==base||req.get('Cookie')||req.get('Authorization'))return res.sendStatus(403)
+    if(!req.is('application/json')||req.get('Content-Encoding'))return res.sendStatus(415)
+    next()
+  },express.json({limit:512}),(req,res,next)=>{
+    if(!validReport(req.body))return res.sendStatus(400)
+    next()
+  },limiter({...sharedStore(db,'browser-ip'),limit:4,windowMs:60000}),
+  limiter({...sharedStore(db,'browser-total'),keyGenerator:()=>'all',limit:100,windowMs:86400000}),
+  (req,res)=>{
+    reportBrowserFailure(req.body)
+    res.status(204).end()
+  })
   app.use((req,res,next)=>{
     if(req.method==='POST'&&/^\/s\/[^/]+\/?$/i.test(req.path)&&req.is('application/x-www-form-urlencoded')){
       res.set('Cache-Control','private, no-store')
