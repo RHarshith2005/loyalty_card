@@ -13,7 +13,7 @@ import {appleSettings} from './wallet/apple.js'
 import {pushWorker} from './wallet/apns.js'
 import {admin} from './routes/business-dashboard.js'
 import {staff} from './routes/staff.js'
-import {api} from './routes/checkout-and-stamps.js'
+import {api,updates} from './routes/checkout-and-stamps.js'
 import express from 'express'
 import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
@@ -182,7 +182,7 @@ export async function build(db,w=wallet(db),apple=appleSettings(),firebase=fireb
   app.use(['/pass','/passkit'],limiter({...sharedStore(db,'passkit'),limit:120,windowMs:60000}))
   passDownload(app,db,apple)
   passService(app,db,apple)
-  customer(app,db,w,apple)
+  customer(app,db,w,apple,updates)
   api(app,db,w,apple)
   staff(app,db)
   identity(app,db)
@@ -274,7 +274,3 @@ if(!serverless&&process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]
     console.log('Loyalty server on port '+port)
   })
 }
-
-
-
-

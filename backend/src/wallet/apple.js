@@ -19,7 +19,7 @@ export function entry(ua,query,fresh,enabled){
 }
 
 import {sign,digest,equal} from '../auth/tokens.js'
-import {effective} from '../loyalty/program.js'
+import {personalCard,menuSQL,pickSQL} from '../loyalty/reward-choices.js'
 import {palette,number,esc} from '../../../frontend/public/js/theme.js'
 
 // The registration secret is distinct from both the public QR and the signing key.
@@ -36,7 +36,7 @@ export function passJSON(shop,card,settings) {
   const field=(key,label,value)=>({key,label,value})
   const backFields=[
     field('how','HOW IT WORKS','Show this QR to the staff after you pay.'),
-    field('terms','TERMS',`Collect ${shop.goal} stamps for ${shop.reward_text}. Redeem at ${shop.name}. `+
+    field('terms','TERMS',card.complete?'Your one-time reward has been redeemed.':card.chooseNext?'Open your web card to choose a reward before the next purchase.':`Collect ${shop.goal} stamps for ${shop.reward_text}. Redeem at ${shop.name}. `+
       (shop.cooldown_minutes?'Allow '+shop.cooldown_minutes+' minutes between stamps.':'One stamp per eligible purchase.')),
     field('completed','CARDS COMPLETED',String(card.completed_count))
   ]
@@ -48,11 +48,11 @@ export function passJSON(shop,card,settings) {
     backgroundColor:rgb(bg),foregroundColor:rgb(ink),labelColor:rgb(ink),
     webServiceURL:origin+'/passkit',authenticationToken:passAuth(card.id),
     storeCard:{
-      primaryFields:[{...field('stamps','STAMPS',card.stamps+' / '+shop.goal),
-        changeMessage:card.stamps||card.card_number===1?"Stamp added. You're at %@":"New card. You're at %@"}],
+      primaryFields:[{...field('stamps','STAMPS',card.complete?'Complete':card.chooseNext?String(card.stamps):card.stamps+' / '+shop.goal),
+        changeMessage:card.complete||card.chooseNext?"%@":card.stamps||card.card_number===1?"Stamp added. You're at %@":"New card. You're at %@"}],
       secondaryFields:[field('reward','REWARD',shop.reward_text)],
       auxiliaryFields:[field('card','CARD',number(card.card_number)),{
-        ...field('status','STATUS',ready?'Reward unlocked: '+shop.reward_text:'Collecting'),changeMessage:'%@'
+        ...field('status','STATUS',card.complete?'Redeemed':card.chooseNext?'Open live card':ready?'Reward unlocked: '+shop.reward_text:'Collecting'),changeMessage:'%@'
       }],backFields
     },
     barcodes:[{format:'PKBarcodeFormatQR',message:token,messageEncoding:'iso-8859-1',altText:card.id.slice(-6)}]
@@ -105,6 +105,5 @@ export async function signedPass(row,settings) {
   files.signature=signature(files['manifest.json'],settings)
   return Buffer.from(zipSync(files,{level:0}))
 }
-export const passRow=async(db,id)=>effective(await db.one(`SELECT c.*,s.name,s.logo_url,s.theme,s.design,s.goal,s.reward_text,
+export const passRow=async(db,id)=>personalCard(await db.one(`SELECT c.*,s.rules,${menuSQL} AS reward_menu,${pickSQL} AS reward_pick,s.name,s.logo_url,s.theme,s.design,s.goal,s.reward_text,
   s.cooldown_minutes,s.lat,s.lng,s.address FROM cards c JOIN shops s ON s.id=c.shop_id WHERE c.id=?`,[id]))
-

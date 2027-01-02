@@ -1,3 +1,4 @@
+import {pickSQL,menuSQL,readPick,readMenu,rewardState,recordChoice} from '../loyalty/reward-choices.js'
 import {reviewModeSQL} from '../reviews/review-settings.js'
 import {effective,deadline} from '../loyalty/program.js'
 import {randomInt} from 'node:crypto'
@@ -78,13 +79,18 @@ export async function apply(db,w,shop,id,action,apple,amount,requestId,sid) {
       return {updated:card.id,stamps:card.stamps-1}
     }
     // Read the service setting after locking the café, in the same trip as the card.
-    const card=id?effective(await q.one(`SELECT c.*,
+    const card=id?effective(await q.one(`SELECT c.*,${pickSQL} AS reward_pick,
+      (SELECT ${menuSQL} FROM shops s WHERE s.id=c.shop_id) AS reward_menu,
       (SELECT ${reviewModeSQL} FROM shops s WHERE s.id=c.shop_id) AS service
       FROM cards c WHERE c.id=? AND c.shop_id=?`+lock(db),[id,shop.id])):null
     if(id&&!card){
       await q.all("INSERT INTO stamp_log(shop_id,action,reason,at) VALUES(?,'refused',?,?)",[shop.id,'Card unavailable at this shop',new Date().toISOString()])
       return {error:'This card belongs to another shop'}
     }
+    const menu=readMenu(card?.reward_menu)
+    const {chosen,pending}=card?rewardState(card,menu,readPick(card.reward_pick),JSON.parse(shop.rules||'{}')):{}
+    if(pending)return {error:'Choose a reward on the web card before scanning.'}
+    if(chosen)shop={...shop,goal:chosen.goal,reward_text:chosen.name}
     const next=action==='stamp'&&card?.state!=='reward_ready'&&(lifecycle(shop).blocked||card?.service==='reviews')?
       {error:'Stamps paused. Existing rewards can still be redeemed.'}:transition(card,shop,action,Date.now(),amount)
     if(next.minimum&&amount===undefined)return next
@@ -100,13 +106,14 @@ export async function apply(db,w,shop,id,action,apple,amount,requestId,sid) {
       [card?.shop_id===shop.id?card.id:null,shop.id,next.error?'refused':action,next.error||null,new Date().toISOString(),shop.cashier?.id??null,card?.shop_id===shop.id?card.last_stamp_at:null,card?.valid_until??null])
     const summary={goal:shop.goal,reward:shop.reward_text}
     if(next.error)return next.ready?{...summary,stamps:card.stamps,...next}:next
+    if(chosen||card.reward_pick)await recordChoice(q,card,chosen,action)
     const rules=JSON.parse(shop.rules||'{}')
     const until=action==='redeem'?null:deadline(next.state==='reward_ready'?rules.rewardDays:rules.stampDays)
     await q.all('UPDATE cards SET stamps=?,card_number=?,completed_count=?,state=?,last_stamp_at=?,valid_until=? WHERE id=?',
       [next.stamps,next.card_number,next.completed_count,next.state,next.last_stamp_at,until,id])
     await changed(q,card,apple)
     await w.queue(q,'card:'+id)
-    return {...summary,complete:action==='redeem'&&rules.repeat===false||undefined,undo:action==='stamp'?String(entry.id):undefined,stamps:next.stamps,ready:next.state==='reward_ready'}
+    return {...summary,chooseNext:action==='redeem'&&menu.enabled&&rules.repeat!==false||undefined,complete:action==='redeem'&&rules.repeat===false||undefined,undo:action==='stamp'?String(entry.id):undefined,stamps:next.stamps,ready:next.state==='reward_ready'}
   })
 }
 export function api(app,db,w,apple){

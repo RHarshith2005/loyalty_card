@@ -1,6 +1,7 @@
+import {rewardMenu,menuSQL,readMenu,saveMenu,loadMenu,rewardReports} from '../loyalty/reward-choices.js'
 import {reviewRoutes} from '../reviews/review-routes.js'
 import {attachReviews,reviewSettings,saveReviews} from '../reviews/review-settings.js'
-import {studio,profile,design,rules,artwork,unpack,archive,decodeArt,decodeLogo} from './business-designs.js'
+import {studio,profile,design,rules,artwork,unpack,archive,decodeArt,decodeLogo,rewardPhoto} from './business-designs.js'
 import {subscription,totals} from '../billing/subscription-periods.js'
 import {receiptPdf} from '../billing/payment-receipt.js'
 import {offer,publicContacts} from '../loyalty/plans.js'
@@ -21,6 +22,7 @@ const loginPage=readFileSync(new URL('../../../frontend/views/firebase.html',imp
 const dashboard=readFileSync(new URL('../../../frontend/views/admin.html',import.meta.url),'utf8')
 const text=z.string().trim().min(1).max(40)
 const fields=z.object({
+  menu:rewardMenu.optional(),
   reviews:reviewSettings.optional(),restore:z.uuid().optional(),profile:profile.optional(),design:design.optional(),rules:rules.optional(),artwork:artwork.optional(),
   revision:z.number().int().optional(),draft:z.uuid().optional(),
   terms:plan.optional(),entry_mode:z.enum(['auto','choice','web']).optional(),staff_style:z.boolean().optional(),
@@ -92,7 +94,7 @@ export function admin(app,db,w,apple){
   app.get('/api/admin',async(req,res)=>{
     const scope=req.operator?[]:[req.owned]
     const start=new Date(Date.parse(today())-29*86400000).toISOString()
-    const shops=await db.all(`SELECT id,name,address,shared_enabled,plan,cycle,monthly,design,rules,artwork IS NOT NULL AS has_art,${req.operator?'profile,':''}setup,trial_end,paid_until,grace,manual,supabase_owner IS NOT NULL AS registered,entry_mode,staff_style,accent_word,goal,theme,reward_text,lat,lng,cooldown_minutes,revision,
+    const shops=await db.all(`SELECT ${menuSQL} AS reward_menu,id,name,address,shared_enabled,plan,cycle,monthly,design,rules,artwork IS NOT NULL AS has_art,${req.operator?'profile,':''}setup,trial_end,paid_until,grace,manual,supabase_owner IS NOT NULL AS registered,entry_mode,staff_style,accent_word,goal,theme,reward_text,lat,lng,cooldown_minutes,revision,
       logo_url IS NOT NULL AS has_logo,
       (SELECT count(*) FROM stamp_log WHERE shop_id=s.id AND action='stamp' AND undone=0 AND at>=?) AS visits,
       (SELECT count(*) FROM stamp_log WHERE shop_id=s.id AND action='redeem' AND at>=?) AS recent_rewards,
@@ -101,6 +103,13 @@ export function admin(app,db,w,apple){
       (SELECT count(*) FROM stamp_log WHERE shop_id=s.id AND action='stamp' AND undone=0 AND at>=?) AS stamps,
       (SELECT count(*) FROM stamp_log WHERE shop_id=s.id AND action='redeem') AS rewards
       FROM shops s ${req.operator?'':'WHERE s.id=?'} ORDER BY name`,[start,start,today(),...scope])
+    const reports=await rewardReports(db,scope)
+    for(const s of shops){
+      const {enabled,items}=readMenu(s.reward_menu)
+      s.menu={enabled,items}
+      s.rewardStats=reports.get(s.id)||[]
+      delete s.reward_menu
+    }
     await attachReviews(db,shops,scope)
     const log=await db.all(`SELECT shop_id,action,reason,at,undone,(SELECT name FROM cashiers c WHERE c.shop_id=stamp_log.shop_id AND c.id=cashier_id) AS cashier FROM stamp_log ${req.operator?'':'WHERE shop_id=?'} ORDER BY id DESC LIMIT 50`,scope)
     const pending=req.operator?await db.one('SELECT (SELECT count(*) FROM wallet_jobs)+(SELECT count(*) FROM apple_jobs) AS total'):null
@@ -135,6 +144,14 @@ export function admin(app,db,w,apple){
       return res.status(403).json({error:'This key only manages its own shop.'})
     if(d.reviews&&(d.original||!req.operator))return res.sendStatus(403)
     if(!req.operator&&(d.terms||d.profile||d.draft||d.restore))return res.sendStatus(403)
+    if(d.menu&&d.original&&d.revision===undefined)return res.status(409).json({error:'Reload before editing rewards.'})
+    const photos=new Map()
+    for(const i of d.menu?.items||[]){
+      if(i.upload===undefined)continue
+      const photo=await rewardPhoto(i.upload)
+      if(!photo)return res.status(400).json({error:'Use a valid PNG, JPEG or WebP reward photo up to 64 KB.'})
+      photos.set(i.id,photo)
+    }
     let link
     const hash=d.pin?await bcrypt.hash(d.pin,12):null
     const logo=d.logo?await decodeLogo(d.logo):null
@@ -153,14 +170,33 @@ export function admin(app,db,w,apple){
       const details=JSON.stringify(d.profile??unpack(old?.profile))
       const program=JSON.stringify(d.rules??unpack(old?.rules))
       if(unpack(program).welcome>=d.goal)return 'Lower the welcome bonus before reducing the goal.'
+      const prior=await loadMenu(q,d.id)
+      const menu=d.menu??prior
+      if(menu.enabled&&menu.items.some(i=>i.enabled&&i.goal<=(unpack(program).welcome||0)))
+        return 'Each active reward must require more stamps than the welcome bonus.'
+      if(menu.items.some(i=>i.photo&&!prior.items.some(p=>p.id===i.id&&p.photo===i.photo)))
+        return 'Reload and reselect the reward photo.'
+      const menuChanged=!!d.menu&&JSON.stringify({enabled:prior.enabled,items:prior.items})!==JSON.stringify(d.menu)
       const source=d.restore&&old?await q.one("SELECT payload FROM studio WHERE id=? AND kind='history' AND shop_id=?",[d.restore,old.id]):null
       if(d.restore&&!source)return 'Design version unavailable. Reload this business.'
       const previous=source?unpack(source.payload):null
       const image=d.artwork==null?(previous?previous.artwork||null:old?.artwork??null):art
-      const cards=old?await q.all('SELECT id,stamps,state,updated_at,valid_until FROM cards WHERE shop_id=?'+(db.pg?' FOR UPDATE':''),[old.id]):[]
-      if(old&&old.goal!==d.goal&&cards.some(c=>(!c.valid_until||Number(c.valid_until)>Date.now())&&(c.stamps>=d.goal||c.state==='reward_ready')))
+      const cards=old?await q.all(`SELECT c.id,c.stamps,c.state,c.updated_at,c.valid_until,c.completed_count,
+        (SELECT p.kind FROM studio p WHERE p.id='pick:'||c.id||':'||c.card_number
+          AND p.shop_id=c.shop_id AND p.kind IN ('reward-pick','reward-wait')) AS pick_kind FROM cards c WHERE c.shop_id=?`+(db.pg?' FOR UPDATE':''),[old.id]):[]
+      const live=c=>!c.valid_until||Number(c.valid_until)>Date.now()
+      if(menu.enabled&&cards.some(c=>c.pick_kind==='reward-wait'&&live(c)&&
+        menu.items.some(i=>i.enabled&&i.goal<=c.stamps)))
+        return 'Keep all rewards above the welcome stamps already issued to customers who still need to choose.'
+      if(old&&unpack(program).repeat===false&&unpack(old.rules).repeat!==false&&
+        cards.some(c=>c.completed_count>0&&(c.pick_kind==='reward-pick'||c.stamps>0&&live(c))))
+        return 'Finish renewed cards already in progress before switching to one-time rewards.'
+      if((menu.enabled||prior.enabled)&&old&&(old.goal!==d.goal||old.reward_text!==d.reward_text)&&
+        cards.some(c=>c.pick_kind!=='reward-pick'&&c.stamps>0&&live(c)))
+        return 'Keep the original fixed offer until existing cards are finished.'
+      if(old&&old.goal!==d.goal&&cards.some(c=>c.pick_kind!=='reward-pick'&&live(c)&&(c.stamps>=d.goal||c.state==='reward_ready')))
         return 'Redeem outstanding rewards or choose a goal above all current stamp totals.'
-      if(old&&old.reward_text!==d.reward_text&&cards.some(c=>(!c.valid_until||Number(c.valid_until)>Date.now())&&c.state==='reward_ready'))
+      if(old&&old.reward_text!==d.reward_text&&cards.some(c=>c.pick_kind!=='reward-pick'&&live(c)&&c.state==='reward_ready'))
         return 'Redeem outstanding rewards before changing the offer.'
       const params=[d.name,d.accent_word,d.goal,d.theme,d.reward_text,d.lat,d.lng,d.cooldown_minutes,
         hash||old?.pin_hash,d.logo===null?(previous?previous.logo||null:old?.logo_url??null):logo,d.id]
@@ -175,13 +211,14 @@ export function admin(app,db,w,apple){
       const address=d.address??old?.address??''
       await q.all('UPDATE shops SET address=?,entry_mode=?,staff_style=? WHERE id=?',
         [address,d.entry_mode??old?.entry_mode??'auto',Number(d.staff_style??old?.staff_style??0),d.id])
+      if(menuChanged)await saveMenu(q,d.id,menu,prior,photos)
       if(!old){
         if(d.reviews&&d.reviews.mode!=='loyalty')await saveReviews(q,d.id,d.reviews)
         await subscribe(q,d.id,d.terms||initial())
         link=base+'/admin#invite='+await invite(q,d.id)
       }
       await audit(q,old?'Café settings updated':'Café added',d.id,req.operator?'provider':'owner')
-      const altered=old&&(restyled||program!==(old.rules||'{}')||['name','goal','theme','reward_text','lat','lng','cooldown_minutes'].some(k=>old[k]!==d[k])||
+      const altered=old&&(menuChanged||restyled||program!==(old.rules||'{}')||['name','goal','theme','reward_text','lat','lng','cooldown_minutes'].some(k=>old[k]!==d[k])||
         address!==(old.address||'')||params[9]!==old.logo_url)
       if(!old||altered)await w.queue(q,'shop:'+d.id)
       if(altered)for(const c of cards){

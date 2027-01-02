@@ -45,6 +45,14 @@ async function raster(data,max){
   if(meta.format!==mime||(meta.pages||1)!==1||meta.width>8192||meta.height>8192)return null
   return image
 }
+export async function rewardPhoto(data){
+  try{
+    const image=await raster(data,65536)
+    if(!image)return null
+    const bytes=await image.rotate().resize(192,192).webp({quality:80}).toBuffer()
+    return bytes.length<=65536?bytes.toString('base64'):null
+  }catch{return null}
+}
 export async function decodeLogo(data) {
   try {
     const src=await raster(data,1048576)
@@ -82,6 +90,13 @@ export function studio(app,db,form){
       if(!item[name])continue
       item[name]=await decode(item[name])
       if(!item[name])return res.status(400).json({error:'Choose a valid PNG, JPEG or WebP image.'})
+    }
+    for(const reward of item.menu?.items||[]){
+      if(reward.photo)return res.status(400).json({error:'Upload a new photo for this draft.'})
+      if(!reward.upload)continue
+      const photo=await rewardPhoto(reward.upload)
+      if(!photo)return res.status(400).json({error:'Choose a valid reward photo.'})
+      reward.upload='data:image/webp;base64,'+photo
     }
     const key=id||randomUUID()
     const data=JSON.stringify(item)

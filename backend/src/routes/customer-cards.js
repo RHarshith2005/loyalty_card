@@ -1,6 +1,9 @@
+import z from 'zod'
+import {changed} from '../wallet/apns.js'
+import {menuSQL,pickSQL,personalCard,writePick,loadMenu} from '../loyalty/reward-choices.js'
 // Public enrollment, live card snapshots, checkout QR images and Wallet handoff.
 import {reviewModeSQL,reviewsOnly} from '../reviews/review-settings.js'
-import {effective,deadline} from '../loyalty/program.js'
+import {deadline} from '../loyalty/program.js'
 import {lock,lifecycle} from '../loyalty/business.js'
 import {readFileSync,existsSync} from 'node:fs'
 import {sharedStore} from '../auth/limits.js'
@@ -22,13 +25,48 @@ const cardStyles=readFileSync(new URL('../../../frontend/public/css/style.css',i
 export async function snapshot(db,token) {
   const id=verify(token)
   if(!id)return
-  const row=await db.one(`SELECT c.updated_at,c.stamps,c.card_number,c.completed_count,c.state,s.name,s.id as slug,
+  const row=await db.one(`SELECT ${menuSQL} AS reward_menu,${pickSQL} AS reward_pick,c.id AS binding_id,c.updated_at,c.stamps,c.card_number,c.completed_count,c.state,s.name,s.id as slug,
     CASE WHEN s.manual IS NULL AND ${reviewModeSQL} IN ('reviews','both') THEN 1 ELSE 0 END AS reviews,
     s.theme,s.design,s.rules,c.valid_until,s.artwork IS NOT NULL AS has_art,s.goal,s.accent_word,s.reward_text,s.revision,s.logo_url IS NOT NULL AS has_logo
     FROM cards c JOIN shops s ON s.id=c.shop_id WHERE c.id=?`,[id])
-  if(row)return {...effective(row),reviews:!!row.reviews,design:JSON.parse(row.design||'{}'),rules:JSON.parse(row.rules||'{}'),seed:seedFor(id)}
+  if(row)return {...personalCard(row,true),reviews:!!row.reviews,design:JSON.parse(row.design||'{}'),rules:JSON.parse(row.rules||'{}'),seed:seedFor(id)}
 }
-export function customer(app,db,w,apple) {
+export function customer(app,db,w,apple,updates) {
+  const chooseLimit=rateLimit({...sharedStore(db,'reward-choice'),limit:30,windowMs:60000})
+  const choiceBody=z.strictObject({token:z.string().max(100),item:z.uuid(),version:z.string().regex(/^[-_a-zA-Z0-9]{43}$/)})
+  app.post('/api/reward-choice',chooseLimit,async(req,res)=>{
+    const {token,item,version}=choiceBody.parse(req.body)
+    const id=verify(token)
+    if(!id)return res.sendStatus(404)
+    const result=await db.tx(async q=>{
+      const ref=await q.one('SELECT shop_id FROM cards WHERE id=?',[id])
+      if(!ref)return {status:404}
+      // Same lock order as checkout and catalogue changes.
+      const shop=await q.one('SELECT * FROM shops WHERE id=?'+lock(db),[ref.shop_id])
+      if(!shop||lifecycle(shop).blocked||await reviewsOnly(q,shop.id))return {status:403}
+      const card=await q.one('SELECT id,shop_id,card_number,updated_at FROM cards WHERE id=? AND shop_id=?'+lock(db),[id,shop.id])
+      if(!card)return {status:404}
+      const state=await snapshot(q,token)
+      const choice=state.choice
+      const selected=choice?.items.find(i=>i.id===item)
+      if(!selected||!choice.version||!equal(version,choice.version))return {status:409}
+      await writePick(q,card,{id:item,name:selected.name,goal:selected.goal,locked:state.stamps>0,nonce:newId()})
+      await changed(q,card,apple)
+      await w.queue(q,'card:'+id)
+      return {shop:shop.id}
+    })
+    if(result.status)return res.status(result.status).json({error:result.status===409?'This choice has changed. Refresh your card.':'Reward selection unavailable.'})
+    updates?.emit(id)
+    if(apple.enabled||w.enabled)app.locals.scheduleWallet?.(result.shop)
+    res.json({ok:true})
+  })
+  app.get('/img/reward/:slug/:photo.webp',async(req,res)=>{
+    const {slug,photo}=req.params
+    if(!/^[a-z0-9-]{1,48}$/.test(slug)||!/^[a-f0-9]{32}$/.test(photo))return res.sendStatus(404)
+    const image=await db.one("SELECT payload FROM studio WHERE shop_id=? AND kind='reward-photo' AND id=?", [slug,'photo:'+photo])
+    if(!image)return res.sendStatus(404)
+    res.type('webp').set('Cache-Control','private,max-age=300').send(Buffer.from(image.payload,'base64'))
+  })
   const badge=existsSync(new URL('../../../frontend/public/apple-wallet.svg',import.meta.url))
   const landing=readFileSync(new URL('../../../frontend/views/landing.html',import.meta.url),'utf8')
   const live=readFileSync(new URL('../../../frontend/views/card.html',import.meta.url),'utf8')
@@ -43,7 +81,9 @@ export function customer(app,db,w,apple) {
   }
   async function saveGoogle(res,token,c,s){
     try {
-      const url=await w.save(s,c)
+      const state=await snapshot(db,token)
+      if(!state||state.choice?.pending)return res.redirect('/c/'+token)
+      const url=await w.save({...s,goal:state.goal,reward_text:state.reward_text},{...c,...state})
       if(url)return res.redirect(url)
     }catch{
       // Google client errors may contain the credential or the private QR.
@@ -106,7 +146,9 @@ export function customer(app,db,w,apple) {
     }
     const name='card_'+slug
     let token=req.cookies[name]
-    const fresh=(await snapshot(db,token))?.slug!==slug
+    const existing=await snapshot(db,token)
+    const fresh=existing?.slug!==slug
+    let pickFirst=existing?.choice?.pending
     if(fresh&&shop.service==='reviews')return res.redirect(303,'/review/'+slug+'/qr')
     const challenge='join_'+slug,now=Date.now()
     const proof=(nonce,until)=>digest(['issue',slug,nonce,until].join(':'))
@@ -138,8 +180,10 @@ export function customer(app,db,w,apple) {
         const once=digest('joined:'+req.cookies[challenge])
         if(!await q.one('INSERT INTO rate_buckets(bucket,hits,expires) VALUES(?,1,?) ON CONFLICT DO NOTHING RETURNING hits',[once,now+180000]))return null
         const rules=JSON.parse(s.rules||'{}')
+        pickFirst=(await loadMenu(q,slug)).enabled
         await q.all('INSERT INTO cards(id,shop_id,updated_at,stamps,valid_until) VALUES (?,?,?,?,?)',
           [id,slug,Date.now(),rules.welcome||0,rules.welcome?deadline(rules.stampDays):null])
+        if(pickFirst&&rules.welcome)await writePick(q,{id,shop_id:slug,card_number:1},{waiting:true})
         return true
       })
       if(issued===null)return res.status(409).send('This request was already processed. Reopen the café link.')
@@ -148,6 +192,7 @@ export function customer(app,db,w,apple) {
       res.cookie(name,token,{...cookie,sameSite:'lax',maxAge:365*86400000})
     }
     if(w.testShop&&offerGoogle(req,slug))return res.redirect('/c/'+token+'?wallet=test')
+    if(pickFirst)return res.redirect('/c/'+token)
     const query=req.query.manual==='1'||req.query.web==='1'?req.query:
       shop.entry_mode==='choice'?{manual:'1'}:shop.entry_mode==='web'?{web:'1'}:{}
     const flow=entry(req.get('user-agent')||'',query,fresh,apple.enabled)
@@ -187,7 +232,7 @@ export function customer(app,db,w,apple) {
     const walletLink=showWallet?'/c/'+token+'/save'+(initial.walletTest?'?wallet=test':''):''
     const walletHint=initial.pending?'Wallet is syncing. Your checkout QR still works.':
       initial.walletTest?'Test only · Use an approved Google account.':''
-    const html=render(live,{...data,initial:JSON.stringify(initial),code,walletLink,walletHint})
+    const html=render(live,{...data,picking:data.choice?.pending?'yes':'no',initial:JSON.stringify(initial),code,walletLink,walletHint})
     res.send(page(html,data,token).replace('<!-- card-styles -->',()=>'<style>'+cardStyles+'</style>'))
   })
   app.get('/api/card/:token',async(req,res)=>{
@@ -211,4 +256,3 @@ export function customer(app,db,w,apple) {
     return saveGoogle(res,req.params.token,c,s)
   })
 }
-

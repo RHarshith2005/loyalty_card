@@ -89,10 +89,14 @@ export function images(app,db,demo) {
     const shop=demo && slug.startsWith('demo-') && Object.hasOwn(themes,preset)?
       {name:'Noor Cafe',theme:preset,goal:8}:await db.one('SELECT * FROM shops WHERE id=?',[slug])
     if(!shop) return res.sendStatus(404)
-    const {v='1-0-active',s='sample'}=req.query
+    const {v='1-0-active',s='sample',goal}=req.query
+    if(goal!==undefined){
+      if(count===undefined||typeof goal!=='string'||!/^(?:[3-9]|1[0-2])$/.test(goal))return res.sendStatus(400)
+      shop.goal=Number(goal)
+    }
     if(typeof v!=='string'||!/^\d{1,9}-\d{1,2}-(active|reward_ready)$/.test(v)||typeof s!=='string'||!/^[-\w]{1,12}$/.test(s)||
       (count!==undefined&&(!/^\d{1,2}$/.test(count)||+count>shop.goal))) return res.sendStatus(400)
-    const key=[slug,shop.revision,count,v,s].join('/')
+    const key=[slug,shop.revision,shop.goal,count,v,s].join('/')
     if(!cache.has(key)){
       const png=count===undefined?await logo(shop):await hero(shop,+count,+v.split('-')[0],s)
       if(cache.size>=64)cache.delete(cache.keys().next().value)

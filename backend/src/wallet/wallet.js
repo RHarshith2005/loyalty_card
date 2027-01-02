@@ -1,3 +1,4 @@
+import {personalCard,menuSQL,pickSQL} from '../loyalty/reward-choices.js'
 import {effective} from '../loyalty/program.js'
 import google from 'google-auth-library'
 import jwt from 'jsonwebtoken'
@@ -26,13 +27,13 @@ export function wallet(db,{issuer=process.env.GOOGLE_ISSUER_ID,json=process.env.
   function object(s,c) {
     c=effective(c)
     const token=sign(c.id)
-    const url=origin+'/img/hero/'+s.id+'/'+c.stamps+'.png?v='+[c.card_number,c.stamps,c.state].join('-')+'&s='+seedFor(c.id)+'&r='+s.revision+'&art=2'
+    const url=origin+'/img/hero/'+s.id+'/'+c.stamps+'.png?v='+[c.card_number,c.stamps,c.state].join('-')+'&s='+seedFor(c.id)+'&r='+s.revision+'&goal='+s.goal+'&art=2'
     return {id:issuer+'.'+digest('object:'+c.id).replaceAll('-','_'),classId:issuer+'.'+s.id,state:'ACTIVE',
       loyaltyPoints:{label:'Stamps',balance:{int:c.stamps}},
       secondaryLoyaltyPoints:{label:'Card',balance:{string:number(c.card_number)}},
       barcode:{type:'QR_CODE',value:token,alternateText:c.id.slice(-6)},
       heroImage:image(url,c.stamps+' of '+s.goal+' stamps'),
-      textModulesData:[{id:'reward',header:'Reward',body:s.reward_text+' · '+s.goal+' stamps'},
+      textModulesData:[{id:'reward',header:'Reward',body:c.complete?'Reward redeemed · Program complete':c.chooseNext?'Open live card to pick your next reward':s.reward_text+' · '+s.goal+' stamps'},
         {id:'completed',header:'Cards completed',body:String(c.completed_count)}],
       linksModuleData:{uris:[{id:'live',uri:origin+'/c/'+token,description:'Open live card'}]},
       merchantLocations:s.lat==null?[]:[{latitude:s.lat,longitude:s.lng}]}
@@ -84,8 +85,8 @@ export function wallet(db,{issuer=process.env.GOOGLE_ISSUER_ID,json=process.env.
       }
       return
     }
-    const c=await db.one(`SELECT c.*,s.name,s.theme,s.design,s.revision,s.goal,s.reward_text,s.lat,s.lng
-      FROM cards c JOIN shops s ON s.id=c.shop_id WHERE c.id=?`,[id])
+    const c=personalCard(await db.one(`SELECT c.*,s.rules,${menuSQL} AS reward_menu,${pickSQL} AS reward_pick,s.name,s.theme,s.design,s.revision,s.goal,s.reward_text,s.lat,s.lng
+      FROM cards c JOIN shops s ON s.id=c.shop_id WHERE c.id=?`,[id]))
     const s={...c,id:c.shop_id}
     const {id:objectId,classId,state,barcode,linksModuleData,...changes}=object(s,c)
     const retries=serverless?1:3
