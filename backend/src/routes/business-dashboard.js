@@ -64,6 +64,9 @@ export function admin(app,db,w,apple){
     const allowed=await db.tx(async q=>{
       const row=await q.one('SELECT * FROM shops WHERE id=?'+(db.pg?' FOR UPDATE':''),[staff.id])
       if(!row?.staff_style||row.pin_hash!==staff.pin_hash)return false
+      // Revalidate the session, shared PIN revision and individual cashier after
+      // acquiring the same lock used by staff revocation and permission edits.
+      if(!(await session(req,q)))return false
       const style=unpack(row.design)
       if(row.theme===theme&&(!style.surface||style.surface==='classic'))return true
       await archive(q,row)

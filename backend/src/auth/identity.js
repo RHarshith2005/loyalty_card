@@ -69,7 +69,13 @@ export function identity(app,db){
     if(!req.principal)return googleFailure(res)
     next()
   })
-  app.post('/api/auth/hq',async(req,res)=>{
+  // Only a verified sign-in for the approved Google account can consume this
+  // second-factor budget. It follows the account across IPs and server instances.
+  const secondFactor=rateLimit({...sharedStore(db,'provider-mfa'),windowMs:900000,limit:5,
+    skip:req=>!firebase.hq||req.principal.uid!==firebase.hq,
+    keyGenerator:req=>req.principal.uid,skipSuccessfulRequests:true,
+    message:{error:'Too many verification attempts. Wait 15 minutes and try again.'}})
+  app.post('/api/auth/hq',secondFactor,async(req,res)=>{
     if(!firebase.hq&&!production){
       // A locally verified identity can display its own UID. Only the operator can approve it in configuration.
       return res.status(403).json({uid:req.principal.uid})

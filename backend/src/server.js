@@ -4,7 +4,7 @@ import {publicDir,viewsDir} from './paths.js'
 import {expireBalances} from './loyalty/expiry.js'
 import {alertOperator} from './alert.js'
 import {notice} from './routes/notice.js'
-import {identity} from './auth/identity.js'
+import {identity,protect} from './auth/identity.js'
 import {firebaseAuth} from './auth/firebase.js'
 import {hq} from './routes/provider-actions.js'
 import {home,support} from './routes/home.js'
@@ -37,6 +37,16 @@ function harden(app){
     mediaSrc:["'self'",'blob:'],workerSrc:["'self'",'blob:'],frameAncestors:["'none'"],
     upgradeInsecureRequests:secure?[]:null
   }}}))
+  app.use((req,res,next)=>{
+    // Only the counter scanner needs access to a camera. Preserve Google sign-in popups.
+    const camera=/^\/staff(?:\/|$)/i.test(req.path)?'(self)':'()'
+    res.set('Permissions-Policy','camera='+camera+', microphone=(), display-capture=(), usb=(), serial=(), hid=()')
+    if(/^\/(api|c|s|staff|admin|hq|pass|passkit)(?:\/|$)/i.test(req.path)){
+      res.set('Cache-Control','private, no-store')
+      res.set('X-Robots-Tag','noindex, nofollow, noarchive')
+    }
+    next()
+  })
   if(live)app.use((req,res,next)=>{
     if(!req.secure)return res.status(400).send('HTTPS required')
     let path
@@ -57,6 +67,12 @@ export async function build(db,w=wallet(db),apple=appleSettings(),firebase=fireb
   app.use(cookieParser())
   app.param('slug',(req,res,next,value)=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)&&value.length<=48?next():res.sendStatus(404))
   app.use((req,res,next)=>{
+    // cookie-parser can decode a JSON cookie into a non-string. Never use it as a credential.
+    for(const [name,value] of Object.entries(req.cookies)){
+      if(/^(staff$|phirse_(hq|owner)$|known_|card_|join_)/.test(name)&&typeof value!=='string')
+        return res.sendStatus(400)
+    }
+    if(req.get('Content-Encoding')&&req.get('Content-Encoding').toLowerCase()!=='identity')return res.sendStatus(415)
     const entries=Object.entries(req.query)
     if(req.originalUrl.length>4096||entries.length>24||entries.some(([k,v])=>!/^[-.\w]{1,64}$/.test(k)||typeof v!=='string'||v.length>1024))return res.sendStatus(400)
     if(req.get('X-Portal')&&!['hq','owner'].includes(req.get('X-Portal')))return res.sendStatus(400)
@@ -91,15 +107,23 @@ export async function build(db,w=wallet(db),apple=appleSettings(),firebase=fireb
     reportBrowserFailure(req.body)
     res.status(204).end()
   })
+  // Check the session and CSRF before reading image payloads. Route-level guards
+  // run again after parsing, so a session revoked during an upload cannot save it.
+  const designBody=express.json({limit:'2mb',inflate:false})
+  const regularBody=express.json({limit:'32kb',inflate:false})
+  const walletLogs=express.json({limit:'2mb',inflate:false})
+  app.post('/api/admin',protect(db),designBody)
+  app.post('/api/studio',protect(db,true),designBody)
+  app.post('/passkit/v1/log',walletLogs)
   app.use((req,res,next)=>{
     if(req.method==='POST'&&/^\/s\/[^/]+\/?$/i.test(req.path)&&req.is('application/x-www-form-urlencoded')){
       res.set('Cache-Control','private, no-store')
-      return express.urlencoded({extended:false,limit:512,parameterLimit:1})(req,res,next)
+      return express.urlencoded({extended:false,inflate:false,limit:512,parameterLimit:1})(req,res,next)
     }
     if(req.method==='POST'&&!req.is('application/json'))return res.sendStatus(415)
     res.set('Cache-Control','private, no-store')
     next()
-  },express.json({limit:'2mb'}))
+  },regularBody)
   app.use('/api',(req,res,next)=>{
     if(req.method==='POST'){
       if(!req.body||Array.isArray(req.body)||typeof req.body!=='object')return res.sendStatus(400)
@@ -165,7 +189,9 @@ export async function build(db,w=wallet(db),apple=appleSettings(),firebase=fireb
   hq(app,db)
   admin(app,db,w,apple)
   app.use(async(err,req,res,next)=>{
-    const invalid=err.name==='ZodError'||[400,413].includes(err.status)
+    if(err.status===413)return res.status(413).json({error:'Request too large.'})
+    if(err.status===415)return res.sendStatus(415)
+    const invalid=err.name==='ZodError'||err.status===400
     if(!invalid&&!res.headersSent)reportFailure(err,req)
     if(res.headersSent)return next(err)
     if(!invalid){console.error('Request failed');await alertOperator('Application error')}
