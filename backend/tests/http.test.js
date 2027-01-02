@@ -710,3 +710,17 @@ test('hardening: bound failed PIN attempts across café IDs',async t=>{
   for(let i=0;i<15;i++)assert.equal((await attempt(i)).status,401)
   assert.equal((await attempt(15)).status,429)
 })
+
+test('hardening: staff access revoked before a theme edit takes effect immediately',async t=>{
+  const {db,login,post}=await setup(t)
+  await db.all("UPDATE shops SET staff_style=1 WHERE id='noor-cafe'")
+  const staff=cookie(await login('4321'))
+  const tx=db.tx
+  db.tx=async job=>{
+    db.tx=tx
+    await db.all("DELETE FROM sessions WHERE role='staff'")
+    return tx(job)
+  }
+  assert.equal((await post('staff/theme',{theme:'mint'},staff)).status,403)
+  assert.equal((await db.one("SELECT theme FROM shops WHERE id='noor-cafe'")).theme,'chai')
+})

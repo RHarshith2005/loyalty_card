@@ -91,7 +91,10 @@ export function staff(app,db) {
   const attempts=limit({...sharedStore(db,'pin'),windowMs:900000,limit:5,skipSuccessfulRequests:true,
     keyGenerator:req=>[ipKeyGenerator(req.ip),req.body.shop].join('/'),
     message:{error:'Too many attempts. Try again in 15 minutes.'}})
-  app.post('/api/login',(req,res,next)=>{
+  // Keep the tighter per-café limit and cap failed sign-ins across cafés as well.
+  const allCounters=limit({...sharedStore(db,'pin-all'),windowMs:900000,limit:15,
+    skipSuccessfulRequests:true,message:{error:'Too many attempts. Try again in 15 minutes.'}})
+  app.post('/api/login',allCounters,(req,res,next)=>{
     req.body=z.object({shop:slug,pin}).strict().parse(req.body)
     next()
   },attempts,async(req,res)=>{
