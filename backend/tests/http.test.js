@@ -664,3 +664,49 @@ test('studio drafts and templates only persist validated raster images',async t=
   const {id}=await (await save({artwork:art})).json()
   assert.match((await (await hqGet('/api/studio/'+id)).json()).payload.artwork,/^data:image\/webp;base64,/)
 })
+
+test('hardening: reject compressed requests and cap routine JSON while preserving authenticated design uploads',async t=>{
+  const {base,post}=await setup(t)
+  const {gzipSync}=await import('node:zlib')
+  const packed=await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json','Content-Encoding':'gzip'},
+    body:gzipSync(JSON.stringify({shop:'noor-cafe',pin:'4321'}))})
+  assert.equal(packed.status,415)
+  const large={padding:'z'.repeat(40000)}
+  assert.equal((await post('login',large)).status,413)
+  assert.equal((await post('admin',large)).status,401)
+  assert.equal((await post('studio',large)).status,401)
+  assert.equal((await post('admin',large,'',adminKey)).status,400)
+})
+test('hardening: guard camera, private pages and API errors without breaking the scanner',async t=>{
+  const {get,base}=await setup(t)
+  for(const path of ['/hq','/staff/noor-cafe/scan','/support']){
+    const res=await get(path)
+    assert.match(res.headers.get('permissions-policy')||'',/microphone=\(\)/)
+    assert.match(res.headers.get('permissions-policy')||'',path.includes('/staff/')?/camera=\(self\)/:/camera=\(\)/)
+    assert.match(res.headers.get('content-security-policy')||'',/frame-ancestors 'none'/)
+  }
+  const denied=await fetch(base+'/api/admin',{headers:{Origin:'https://other.invalid'}})
+  assert.equal(denied.status,403)
+  assert.match(denied.headers.get('cache-control')||'',/no-store/)
+  assert.equal((await get('/api/admin','phirse_owner=j%3A%7B%7D')).status,400)
+  assert.equal((await get('/api/admin','other=j%3A%7B%7D')).status,401)
+})
+test('hardening: limit provider second-factor retries after verified Google sign-in',async t=>{
+  const {post}=await setup(t)
+  const {HQ_TOTP_HEX,HQ_RECOVERY_HASHES}=process.env
+  t.after(()=>{
+    for(const [name,value] of Object.entries({HQ_TOTP_HEX,HQ_RECOVERY_HASHES}))
+      if(value===undefined)delete process.env[name]
+      else process.env[name]=value
+  })
+  process.env.HQ_TOTP_HEX=randomBytes(20).toString('hex')
+  process.env.HQ_RECOVERY_HASHES='unused'
+  for(let i=0;i<5;i++)assert.equal((await post('auth/hq',{code:'invalid'})).status,401)
+  assert.equal((await post('auth/hq',{code:'invalid'})).status,429)
+})
+test('hardening: bound failed PIN attempts across café IDs',async t=>{
+  const {post}=await setup(t)
+  const attempt=i=>post('login',{shop:'missing-'+i,pin:'182739'})
+  for(let i=0;i<15;i++)assert.equal((await attempt(i)).status,401)
+  assert.equal((await attempt(15)).status,429)
+})
