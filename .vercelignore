@@ -12,6 +12,8 @@ data
 *.pfx
 *.pkpass
 *service-account*.json
+tests
+docs
 README.md
 Noor-Preview.html
 SELLING.md
@@ -28,5 +30,8 @@ backend/data
 backend/.env
 backend/.env.*
 backend/vercel.env.example
+backend/tests
+backend/docs
+backend/scripts
 backend/migrations
 Open-Phirse-HQ.cmd
