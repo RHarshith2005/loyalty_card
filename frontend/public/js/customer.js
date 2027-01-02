@@ -1,3 +1,4 @@
+import {rewardPicker} from './reward-picker.js'
 import {showReview} from './reviews/card-review.js'
 import {choose,translate} from './localize.js'
 import {offline} from './offline.js'
@@ -152,6 +153,8 @@ async function start(){
   }
   translate(data,ios)
   if(live){
+    const renderChoices=rewardPicker(slug,async()=>receive(await get()))
+    renderChoices(data)
     offline(slug).catch(()=>$('#keep-qr').hidden=true)
     let timer
     $('#make-code').onclick=async()=>{
@@ -180,12 +183,19 @@ async function start(){
         showReview(d,d.stamps>data.stamps&&d.card_number===data.card_number)
         data.reviews=d.reviews
       }
-      if(data.stamps===d.stamps&&data.card_number===d.card_number&&data.revision===d.revision)return
+      if(data.stamps===d.stamps&&data.card_number===d.card_number&&data.revision===d.revision&&data.updated_at===d.updated_at&&data.choice?.version===d.choice?.version&&data.choice?.pending===d.choice?.pending)return
       const previous=data
       data=d
       info(d)
       translate(d,ios)
-      update(mount,appearance(d),appearance(previous))
+      if(d.card_number!==previous.card_number){
+        clearInterval(timer)
+        $('#temporary').textContent=''
+      }
+      renderChoices(d)
+      if(d.choice?.pending||previous.choice?.pending||d.choice?.selected!==previous.choice?.selected)
+        draw(mount,appearance(d),true)
+      else update(mount,appearance(d),appearance(previous))
     }
     function poll(){
       let running=false
@@ -206,7 +216,3 @@ async function start(){
   }
 }
 start().catch(()=>$('#notice').textContent='Couldn’t open your card. Enable cookies and refresh.')
-
-
-
-

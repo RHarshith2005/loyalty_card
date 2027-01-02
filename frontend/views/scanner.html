@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>{{shop}} · Staff scanner</title>
 <link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/staff.css">
-<script defer src="/js/monitoring/browser-errors.js"></script><script defer src="/scanner.js"></script><script type="module" src="/js/staff.js"></script></head>
+<script defer src="/js/monitoring/browser-errors.js"></script><script defer src="/scanner.js"></script><script type="module" src="/js/staff.js?v=2"></script></head>
 <body data-shop="{{slug}}"><div id="network" hidden role="alert">Offline · Scanning paused</div>
 <dialog id="manual-dialog"><form id="manual-form"><label>8-digit customer code<input inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required></label><p id="code-error" role="alert"></p><button class="primary">Confirm purchase</button><button type="button" id="close-code">Cancel</button></form></dialog><section id="scan" hidden><div id="camera"></div><div class="frame"></div>
 <div class="bar"><strong id="name"></strong><button id="tools">Counter tag</button><button id="logout">Sign out</button></div>

@@ -1,3 +1,5 @@
+import {catalogue} from './dashboard/reward-catalogue.js'
+let rewards
 import {reviewPanel,reviewInputs,validSettings} from './reviews/review-dashboard.js'
 let readServices
 import {showBilling,homeBilling,rupees} from './billing.js'
@@ -44,7 +46,7 @@ async function api(path,body){
 function read(){
   const d=Object.fromEntries(new FormData(editor))
   for(const name of ['goal','cooldown_minutes','lat','lng'])d[name]=d[name]===''?null:Number(d[name])
-  return {...d,...(!current&&readServices?{reviews:readServices()}:{}),...(provider?{profile:values('profile')}:{}),design:values('design'),rules:values('rules'),
+  return {...d,menu:rewards?.value(),...(!current&&readServices?{reviews:readServices()}:{}),...(provider?{profile:values('profile')}:{}),design:values('design'),rules:values('rules'),
     artwork:$('#remove-art').checked?'':artwork,revision:current?.revision,draft:draftId,staff_style:$('#staff-style').checked,original:current?.id||null,logo:$('#remove').checked?'':logo}
 }
 function preview(){
@@ -77,6 +79,7 @@ function edit(s,seed){
   $('#simulate').value=3
   $('#flip-preview').textContent='Show stamps'
   const initial=s||{goal:8,cooldown_minutes:settings.cooldown,reward_text:'Free coffee',...seed}
+  rewards=catalogue($('#catalogue'),initial,say,()=>{changed=true})
   readServices=s?null:reviewInputs($('#new-services div'),initial.reviews)
   $('#new-services').hidden=!!s
   for(const k of ['profile','design','rules'])fill(k,initial[k])
@@ -304,7 +307,7 @@ const steps=['Business','Card design','Rewards','Access','Subscription','Review'
 function group(el){
   if(el.id==='wizard-plan')return 4
   if(el.id==='company'||el.id==='permalink'||el.id==='new-services')return 0
-  if(el.id==='program')return 2
+  if(el.id==='program'||el.id==='catalogue')return 2
   if(el.id==='review')return 5
   const name=el.querySelector('input,select')?.name
   if(['id','name','address','lat','lng'].includes(name))return 0
@@ -314,6 +317,10 @@ function group(el){
 }
 function validate(){
   const d=read()
+  if(current||step>=2){
+    const problem=rewards.problem(d.rules.welcome)
+    if(problem){say(problem);return false}
+  }
   if(!current&&!validSettings(d.reviews,say))return false
   if(d.profile&&[d.profile.website,d.profile.instagram,d.profile.maps].some(v=>v&&!/^https?:\/\//i.test(v))){say('Use links beginning with https:// or http://.');return false}
   if(!current&&step===4){
@@ -380,6 +387,7 @@ function designSource(d){
 async function saveItem(kind){
   if(loadingMedia)return say('Wait for the image preview.')
   const d=read(),draft=kind==='draft'
+  if(draft&&rewards.problem(d.rules.welcome))return say(rewards.problem(d.rules.welcome))
   if(!draft&&(!d.reward_text.trim()||!d.goal))return say("Enter a reward and stamp goal first.")
   const name=draft?d.name.trim():prompt('Template name',d.name)?.trim()
   if(!name)return say('A name is required.')

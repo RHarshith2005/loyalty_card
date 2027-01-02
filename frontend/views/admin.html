@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Phirse · Shop studio</title><link rel="icon" href="/phirse.svg"><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/admin.css"><link rel="stylesheet" href="/css/visual-qr.css"><link rel="stylesheet" href="/css/google-reviews.css"><script defer src="/js/monitoring/browser-errors.js"></script><script type="module" src="/js/admin.js"></script>
+<title>Phirse · Shop studio</title><link rel="icon" href="/phirse.svg"><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/admin.css"><link rel="stylesheet" href="/css/reward-choices.css"><link rel="stylesheet" href="/css/visual-qr.css"><link rel="stylesheet" href="/css/google-reviews.css"><script defer src="/js/monitoring/browser-errors.js"></script><script type="module" src="/js/admin.js?v=choice1"></script>
 <body><header><a class="brand" href="/"><img src="/phirse.svg" alt="">Phirse</a><strong id="portal"></strong><button id="exit" hidden>Sign out</button></header>
 <div id="studio" hidden><div id="dash"><div class="row intro-row"><div><span class="kicker">Provider overview</span><h2 id="heading">Your businesses</h2></div><button class="primary" id="add">＋ Add business</button></div>
 <div id="metrics"></div><div id="library" hidden></div><nav id="sections" aria-label="Provider dashboard"><button aria-pressed="true">Businesses</button><button>Analytics</button><button>Subscriptions</button><button>Payments</button></nav><div id="report" hidden></div><div id="portfolio"><div id="filters"><input type="search" placeholder="Search…" aria-label="Search businesses"><select aria-label="Filter by status"><option value="">All statuses</option><option>active</option><option>trial</option><option>grace</option><option>paused</option><option>archived</option></select></div>
@@ -53,6 +53,16 @@
 <label>Stamp goal · 3 to 12<input name="goal" type="number" min="3" max="12" required></label>
 <label>Cooldown in minutes<input name="cooldown_minutes" type="number" min="0" max="10080" required></label>
 <label class="wide">Reward<input name="reward_text" maxlength="40" required></label>
+<fieldset id="catalogue" class="wide"><legend>Pick your reward</legend>
+<label class="menu-switch"><input type="checkbox" data-choice-mode> Let customers choose each time they start a card</label>
+<small>The fixed reward and goal above are the fallback. Customers who have already started keep their reward.</small>
+<div data-menu-body hidden>
+<div data-reward-list></div>
+<button type="button" data-add-reward>+ Add reward</button>
+<small>Up to 8 items. Each can have a different stamp goal. Turn off availability to pause new selections. Welcome stamps lock the first choice.</small>
+</div>
+<div data-reward-stats hidden></div>
+</fieldset>
 <fieldset id="program" class="wide fields"><legend>Program rules</legend>
 <label>Minimum spend (₹)<input type="number" min="0" max="1000000" value="0" data-rules="minimum"></label>
 <label>Welcome stamps<input type="number" min="0" max="5" value="0" data-rules="welcome"></label>

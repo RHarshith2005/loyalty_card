@@ -64,7 +64,7 @@ function show(r,token){
   overlay.style.background=r.ready?'#ffd16e':'#174d3a'
   overlay.style.color=r.ready?'#4a2700':'white'
   $('#result').textContent=r.ready?'Reward ready':r.stamps+' of '+r.goal
-  $('#detail').textContent=[r.error,r.ready?r.reward:''].filter(Boolean).join(' · ')
+  $('#detail').textContent=[r.error,r.reward].filter(Boolean).join(' · ')
   $('#redeem').hidden=$('#cancel').hidden=!r.ready
   overlay.hidden=false
   staffMotion(overlay)
@@ -80,7 +80,7 @@ function show(r,token){
         allowUndo(null)
         sound('ok')
         $('#result').textContent='Redeemed'
-        $('#detail').textContent=result.complete?'Program complete':'A fresh card is ready'
+        $('#detail').textContent=result.complete?'Program complete':result.chooseNext?'Ask the customer to pick their next reward on the web card.':'A fresh card is ready'
         $('#redeem').hidden=$('#cancel').hidden=true
         time=Date.now()
         setTimeout(reset,1600)
