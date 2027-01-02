@@ -724,3 +724,149 @@ test('hardening: staff access revoked before a theme edit takes effect immediate
   assert.equal((await post('staff/theme',{theme:'mint'},staff)).status,403)
   assert.equal((await db.one("SELECT theme FROM shops WHERE id='noor-cafe'")).theme,'chai')
 })
+
+async function rewardFixture(t){
+  const ctx=await setup(t)
+  const {post,get,hqGet,login,db}=ctx
+  const shop='noor-cafe'
+  const menu={enabled:true,items:[
+    {id:randomUUID(),name:'Free brownie',goal:3,enabled:true},
+    {id:randomUUID(),name:'Free tea',goal:5,enabled:true},
+    {id:randomUUID(),name:'Private option',goal:4,enabled:false}
+  ]}
+  const readShop=async()=> (await (await hqGet('/api/admin')).json()).shops.find(s=>s.id===shop)
+  const form=async()=>({id:shop,original:shop,theme:'chai',name:'Noor Cafe',accent_word:'Cafe',pin:'',
+    goal:8,reward_text:'Free bun maska',lat:null,lng:null,logo:null,cooldown_minutes:0,revision:(await readShop()).revision,menu})
+  const save=async(data={})=>post('admin',{...await form(),...data},'',adminKey)
+  const join=async()=> (await get('/s/'+shop)).headers.get('location').split('/')[2]
+  const read=async token=>(await get('/api/card/'+token)).json()
+  const select=async(token,index,version)=>post('reward-choice',{token,item:menu.items[index].id,version:version||(await read(token)).choice.version})
+  const staff=cookie(await login('4321'))
+  return {...ctx,menu,form,save,join,read,select,readShop,staff,shop}
+}
+test('reward menu: server selects the goal, freezes the choice and renews on the original QR',async t=>{
+  const {save,join,menu,read,select,readShop,staff,post,get,db}=await rewardFixture(t)
+  assert.equal((await save()).status,200)
+  const token=await join()
+  let state=await read(token)
+  assert.equal(state.choice.pending,true)
+  assert.equal(state.choice.items.length,2)
+  assert.ok(!JSON.stringify(state).includes('Private option'))
+  assert.equal((await post('stamp',{token},staff)).status,409)
+  assert.equal((await select(token,2)).status,409)
+  const version=state.choice.version
+  assert.equal((await post('reward-choice',{token,item:menu.items[0].id,version,goal:1})).status,400)
+  assert.equal((await post('reward-choice',{token:'invalid',item:menu.items[0].id,version})).status,404)
+  const competing=await Promise.all([select(token,1,version),select(token,1,version)])
+  assert.deepEqual(competing.map(r=>r.status).sort(),[200,409])
+  assert.equal((await read(token)).goal,5)
+  assert.equal((await select(token,0)).status,200)
+  const before=await read(token)
+  assert.equal(before.goal,3)
+  assert.equal(before.reward_text,'Free brownie')
+  const first=await (await post('stamp',{token},staff)).json()
+  assert.equal(first.reward,'Free brownie')
+  assert.equal((await select(token,1,before.choice.version)).status,409)
+  menu.items.shift()
+  assert.equal((await save()).status,200)
+  state=await read(token)
+  assert.equal(state.reward_text,'Free brownie')
+  assert.equal(state.goal,3)
+  assert.deepEqual(state.choice.items,[])
+  const {passRow}=await import('../src/wallet/apple.js')
+  const card=await passRow(db,(await db.one('SELECT id FROM cards')).id)
+  assert.equal(card.reward_text,'Free brownie')
+  assert.equal(card.goal,3)
+  for(let i=0;i<2;i++){
+    await db.all("DELETE FROM rate_buckets WHERE expires IS NOT NULL")
+    assert.equal((await post('stamp',{token},staff)).status,200)
+  }
+  assert.equal((await read(token)).state,'reward_ready')
+  const redeemed=await (await post('redeem',{token},staff)).json()
+  assert.equal(redeemed.reward,'Free brownie')
+  assert.equal(redeemed.chooseNext,true)
+  assert.equal((await post('redeem',{token},staff)).status,409)
+  const next=await read(token)
+  assert.equal(next.card_number,2)
+  assert.equal(next.stamps,0)
+  assert.equal(next.choice.pending,true)
+  assert.equal((await select(token,0,before.choice.version)).status,409)
+  assert.equal((await select(token,0)).status,200)
+  assert.equal((await read(token)).reward_text,'Free tea')
+  assert.equal((await save({rules:{repeat:false}})).status,409)
+  assert.equal((await get('/c/'+token+'/qr.png')).status,200)
+  assert.ok((await readShop()).rewardStats.some(i=>i.name==='Free brownie'&&i.redeemed===1&&i.selected===1))
+})
+test('reward menu: authorisation, tenant scoping, media validation and stale catalogues',async t=>{
+  const {save,menu,form,staff,post,get,db,readShop,join,select,read,shop}=await rewardFixture(t)
+  const owner=randomUUID(),other=randomUUID()
+  for(const [key,id] of [[owner,shop],[other,shop]])await db.all("INSERT INTO sessions(sid,role,shop_id,expires) VALUES(?,'owner',?,?)",[sid(key),id,Date.now()+60000])
+  assert.equal((await post('admin',await form(),staff)).status,401)
+  const otherShop={...await form(),id:'second-cafe',original:null,pin:'369481'}
+  assert.equal((await post('admin',otherShop,'',adminKey)).status,200)
+  await db.all('UPDATE sessions SET shop_id=? WHERE sid=?',['second-cafe',sid(other)])
+  assert.equal((await post('admin',await form(),'','phirse_owner='+other)).status,403)
+  assert.equal((await save({rules:{welcome:3}})).status,409)
+  assert.equal((await save({menu:{enabled:true,items:[]}})).status,400)
+  assert.equal((await save({menu:{enabled:true,items:[menu.items[0],menu.items[0]]}})).status,400)
+  menu.items[0].upload='data:image/png;base64,'+Buffer.from('<svg/>').toString('base64')
+  assert.equal((await save()).status,400)
+  menu.items[0].upload=await qr.toDataURL('image fixture',{width:120})
+  const old=await form()
+  assert.equal((await post('admin',old,'','phirse_owner='+owner)).status,200)
+  assert.equal((await post('admin',old,'',adminKey)).status,409)
+  const photo=(await readShop()).menu.items[0].photo
+  assert.match((await get('/img/reward/'+shop+'/'+photo+'.webp')).headers.get('content-type'),/image\/webp/)
+  assert.equal((await get('/img/reward/second-cafe/'+photo+'.webp')).status,404)
+  delete menu.items[0].upload
+  menu.items[1].photo=photo
+  assert.equal((await save()).status,409)
+  delete menu.items[1].photo
+  const token=await join(),version=(await read(token)).choice.version
+  menu.items[0].name='Free cake'
+  assert.equal((await save()).status,200)
+  assert.equal((await select(token,0,version)).status,409)
+  assert.equal((await select(token,0)).status,200)
+})
+test('reward menu: preserve existing progress, lock welcome stamps and end one-time cards',async t=>{
+  const {post,join,staff,db,save,read,select}=await rewardFixture(t)
+  const old=await join()
+  assert.equal((await post('stamp',{token:old},staff)).status,200)
+  assert.equal((await save({rules:{welcome:2,repeat:false}})).status,200)
+  assert.equal((await read(old)).choice,undefined)
+  assert.equal((await read(old)).goal,8)
+  const token=await join()
+  assert.equal((await read(token)).stamps,2)
+  assert.equal((await select(token,0)).status,200)
+  assert.equal((await read(token)).choice.version,null)
+  assert.equal((await post('stamp',{token},staff)).status,200)
+  assert.equal((await post('redeem',{token},staff)).status,200)
+  assert.equal((await read(token)).choice,undefined)
+  assert.equal((await post('stamp',{token},staff)).status,409)
+  assert.equal((await db.one('SELECT count(*) AS total FROM cards')).total,2)
+})
+
+test('reward menu: protect issued bonuses, keep versions private to a card and reject unsafe drafts',async t=>{
+  const {save,menu,read,join,post,select,get}=await rewardFixture(t)
+  menu.items[0].goal=6
+  menu.items[0].name='Brownie </section><script>test()</script>'.slice(0,40)
+  assert.equal((await save({rules:{welcome:4}})).status,200)
+  const a=await join(),b=await join()
+  const one=await read(a)
+  assert.equal(one.binding_id,undefined)
+  assert.equal(one.reward_pick,undefined)
+  assert.equal(one.reward_menu,undefined)
+  assert.equal((await select(b,0,one.choice.version)).status,409)
+  const page=await (await get('/c/'+a)).text()
+  assert.ok(!page.includes('<script>test()'))
+  assert.ok(page.includes('Opening your reward choices'))
+  menu.items[0].goal=3
+  assert.equal((await save({rules:{welcome:1}})).status,409)
+  assert.equal((await select(a,0)).status,200)
+  assert.equal((await read(a)).goal,6)
+  menu.items[0].upload='data:image/png;base64,'+Buffer.from('<svg/>').toString('base64')
+  assert.equal((await post('studio',{kind:'draft',name:'draft',payload:{menu}},'',adminKey)).status,400)
+  assert.equal((await get('/img/hero/noor-cafe/9.png?goal=10')).status,200)
+  assert.equal((await get('/img/hero/noor-cafe/9.png?goal=3')).status,400)
+  assert.equal((await get('/img/hero/noor-cafe/9.png?goal=10&goal=12')).status,400)
+})

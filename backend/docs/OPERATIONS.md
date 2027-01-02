@@ -195,3 +195,15 @@ Use /hq to create a café. Keep its permanent link ID intact. Invite owners agai
 ## Verification limits
 
 Local tests use isolated SQLite, mock Wallet services and temporary signing certificates. Browser checks simulate devices. The live npm registry, production PostgreSQL, external notifications, real Wallet passes and physical device testing need independent confirmation. See RELEASE.md for this specific build.
+
+## Pick your reward
+
+In **HQ** or the **owner dashboard**, open a café, choose **Reward rules** and turn on **Pick your reward**. In the setup wizard use **Rewards**. Keep a fixed offer as the fallback. Add up to eight uniquely named items with optional square photos, set each goal to 3–12 stamps and save. Each available goal must exceed both the current welcome bonus and any unspent welcome stamps on cards still waiting for a choice.
+
+- A new customer taps the NFC stand or scans the existing join QR. They choose an available item on their web card and confirm before the cashier can add a stamp. They can change it until the first stamp. Welcome stamps lock it on confirmation.
+- The cashier checks the item shown on the scanner and redeems once. Recurring cards invite another choice using the same link and QR. In Wallet, use **Open live card** to choose. One-time programmes end after redemption.
+- Pause or remove an item to stop new choices. Honour choices already confirmed, including their original goals. Existing fixed cards with progress keep the fixed offer when the menu is enabled. To stop future choices, turn off the switch and save. Keep the deployed choice-aware checkout code until outstanding choices have been redeemed.
+- The report groups selections by item name. It lists up to 30 favourites and includes redeemed selections in the selected count. A change before stamping replaces the previous choice.
+- A stale editor or choice may be rejected if another device changed the card or menu. Refresh and check the current state before trying again. Never copy private card URLs into support tickets.
+
+The existing studio table stores café menus, re-encoded WebP thumbnails, pending welcome bonuses, snapshots for each chosen reward and redemption history. Preserve it together with cards, shops and stamp logs when backing up or restoring. No schema migration or new secret is required. To regression-test from the repository root, run `node --test --test-name-pattern="reward menu" backend/tests/http.test.js` and then `npm test`.
